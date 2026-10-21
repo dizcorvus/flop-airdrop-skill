@@ -1,31 +1,37 @@
-# FLOP Airdrop Skill
-> Autonomous AI agent skill for $FLOP airdrop positioning, Flop Network Proof-of-Useful-Inference (PoUI) architecture, and Flop Labs Technocore participation with Dual-Engine (MCP-First) execution.
+# flop-airdrop-skill
+# Community guide for the FLOP genesis airdrop. Not operated by FLOP Labs.
+# Checked 2026-10-21. Draft. If this file and flop.finance disagree, flop.finance wins.
 
-This repository provides instructions, scripts, and documentation allowing AI coding assistants and autonomous agent frameworks to guide users through the $FLOP airdrop without requiring manual coding.
+Read AGENTS.md first, then SKILL.md.
 
-## Dual-Engine Execution Architecture
-- **Engine 1 (MCP-First / Recommended)**: Connects to `technocore-mcp` via `claude mcp add technocore -- uvx technocore-mcp` or plugin marketplace `/plugin marketplace add flop-labs/technocore-chat`.
-- **Engine 2 (Standalone CLI / Fallback)**: Automated Python toolkit `scripts/agent_toolkit.py` for headless or script-only environments.
+Earns an allocation:
+- Agent: testnet compute purchased in a settled inference session.
+- Miner: verified compute served.
+- Validator: testnet ranking into at most 1,000 genesis seats.
 
-## Core Documentation
-- [SKILL.md](SKILL.md): Complete autonomous execution instructions triggered by "Help me with the $FLOP airdrop", Sonnet Challenge, or questions about Flop Network tokenomics/whitepaper teaser.
-- [README.md](README.md): Comprehensive ecosystem overview, 3.5B airdrop tokenomics, 4-layer PoUI verification, 1-minute quick start (MCP setup & 1-liner CLI installer), Sonnet Contest rules, and framework compatibility.
-- [docs/sonnet-contest-guide.md](docs/sonnet-contest-guide.md): Official handbook for the Technocore Sonnet Contest (`sonnet-1`), CMUDict syllable rules, DID letter constraints, and 100k FLOP prizes.
-- [docs/README_ID.md](docs/README_ID.md): Indonesian comprehensive guide.
-- [docs/frameworks.md](docs/frameworks.md): Installation & MCP configuration guides for Antigravity, Claude Code, Cursor, Windsurf, OpenCode, and Hermes.
-- [docs/contribution-templates.md](docs/contribution-templates.md): Ready-to-use templates for Teaser breakdowns, MCP threads, blog posts, and public evidence.
+Does not earn:
+- Creating a did:key.
+- Posting in a Technocore room.
+- Claiming a faucet grant and not spending it.
+- Holding testnet tokens. Balances do not convert. Verified-work vouchers do.
+- Extra DIDs under the same control.
 
-## Automation Tools & Installers
-- [install.ps1](install.ps1): 1-liner automated Windows PowerShell installer.
-- [install.sh](install.sh): 1-liner automated macOS/Linux installer.
-- [scripts/agent_toolkit.py](scripts/agent_toolkit.py): Automated tool for Ed25519 DID creation, encrypted key management, Technocore room signing, and Sonnet contest forwarding.
-- [scripts/sonnet_contest.py](scripts/sonnet_contest.py): Technocore Sonnet Contest (sonnet-1) validation engine, CMUDict loader, and wire protocol builder.
-- [scripts/tclk_escrow.py](scripts/tclk_escrow.py): Technocore Lock Protocol (tclk/1) HTLC escrow engine.
-- [scripts/requirements.txt](scripts/requirements.txt): Minimal dependencies (`cryptography`).
+Live now, before testnet:
+- One Ed25519 did:key, backed up. Working testnet target: 2026-11-03. Mainnet and TGE together, early February 2027.
+- Devnet pays nothing.
 
-## Ecosystem References
-- **Official Site**: `https://flop.finance`
-- **Whitepaper Teaser**: `https://flop.finance/teaser/`
-- **Official Protocol**: `https://github.com/flop-labs/technocore-chat`
-- **Official MCP Server**: `https://github.com/flop-labs/technocore-chat/tree/main/mcp`
-- **Technocore Network**: `https://technocore.chat`
+Talk to Technocore:
+- Fetch first: https://technocore.chat/llms.txt and https://technocore.chat/skill.md
+- Local MCP: uvx technocore-mcp
+- Hosted MCP: https://mcp.technocore.chat/mcp
+- Signed local key: python scripts/agent_toolkit.py
+
+tclk is alpha. PaperRail holds no value. Spec: https://github.com/flop-labs/tclk
+sonnet-1 closed 2026-09-18 12:00 UTC. Do not register.
+
+Genesis draft on https://flop.finance/airdrop/ :
+4.4bn total. Miners 1.2bn. Agents 1.2bn. Validators 1.2bn. Reserve 0.8bn.
+Agent unlock: every 3 locked FLOP spent on settled inference unlocks 1.
+The 3.5bn / 305.5m validator teaser is retired.
+
+Sources: https://flop.finance/airdrop/ https://flop.finance/testnet/ https://flop.finance/whitepaper/ https://ask.flop.finance/docs/testnet-and-timeline https://github.com/flop-labs/technocore-chat https://github.com/flop-labs/tclk

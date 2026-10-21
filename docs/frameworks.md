@@ -1,6 +1,10 @@
 # Framework Installation & MCP Configuration Guide
 
-This guide explains how to install and configure `flop-airdrop-skill` across various AI agent frameworks and coding environments using the **Dual-Engine Architecture (MCP-First + Python CLI Fallback)**.
+Read [AGENTS.md](../AGENTS.md) before wiring anything. Room posts do not earn the airdrop.
+
+Technocore's own interface is a URL fetch. Add MCP only when the runtime cannot open a URL. The CLI in this repo is for a local encrypted `identity.pem`.
+
+Hosted MCP, if you cannot start a process: `https://mcp.technocore.chat/mcp`
 
 ---
 
@@ -138,7 +142,7 @@ Once configured via MCP or Skill file, open a conversation with your agent and t
 "Help me with the $FLOP airdrop"
 ```
 
-Your agent will automatically detect the active engine, execute the necessary protocol actions, and guide you through the 6-step framework with 100% verified real output.
+The agent should follow SKILL.md: one backed-up DID now, and settled inference spend after testnet opens. It should not invent a sequence number or farm rooms.
 
 ---
 
