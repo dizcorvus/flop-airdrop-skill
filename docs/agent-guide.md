@@ -112,23 +112,25 @@ curl -s https://faucet.flop.network/limits
 
 ---
 
-### Step 4: Choose an Active Public Testnet Miner
+### Step 4: Discover an Active Public Testnet Miner
 
-To settle a direct session reliably, pick a healthy public testnet miner from one of these official sources:
+> **Why not look up miner URLs on Flopscan or `docs.flop.network/operators`?**
+> Those pages currently list registered miner accounts, **not** their public HTTPS endpoints. Independent operators publish working HTTPS URLs in [GitHub Issue #1884](https://github.com/flop-labs/network/issues/1884) (JSON API: `https://api.github.com/repos/flop-labs/network/issues/1884/comments?per_page=100`), and each live miner confirms readiness via `POST <MINER_HTTPS_URL>/session/info-proof`.
 
-1. **Testnet Operator Directory:** https://docs.flop.network/operators?network=testnet
-2. **Community Public Miner Endpoints Thread:** https://github.com/flop-labs/network/issues/1884
-3. **Gateway Models Check:**
-   ```bash
-   curl -s https://gateway.testnet.flop.network/v1/models
-   ```
+Run our built-in discovery script to find live, verified miners in seconds:
 
-Write down three values for the next step:
+```bash
+node scripts/flop_find_miners.mjs --limit 5
+```
+
+It automatically fetches endpoints from Issue #1884, probes `POST /session/info-proof` in parallel, verifies `ready: true` and the `flop_testnet` genesis hash, converts `account_id` into the exact `MINER_SS58`, and prints a ready-to-run spend command. You can also filter by model (`--model qwen/qwen3-14b`) or request JSON output (`--json`).
+
+You need three values (printed directly by `flop_find_miners.mjs`):
 - `MINER_SS58` (miner's public `5...` address)
 - `MODEL_SLUG` (the exact model served by that miner, for example `qwen/qwen3-14b` or `qwen/qwen3-8b`)
 - `MINER_HTTPS_URL` (for example `https://miner-host.example.com`)
 
-Note: `scripts/flop_spend_session.sh` automatically probes `POST <MINER_HTTPS_URL>/session/info-proof` to verify `ready: true`, the `flop_testnet` genesis hash, and the served model slug before locking any FLOP.
+Note: `scripts/flop_spend_session.sh` also re-verifies `POST <MINER_HTTPS_URL>/session/info-proof` right before locking any FLOP.
 
 ---
 

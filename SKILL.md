@@ -106,16 +106,16 @@ FLOP_WALLET_DIR=./secrets/flop-testnet-wallet node scripts/flop_faucet_claim.mjs
 - **If `429` with `nextEligibleAt`:** Wait until after `nextEligibleAt`.
 - **If `503 Faucet busy`:** Stop now and retry once after >= 15 minutes. Do not loop.
 
-### Step 4: Pick a Live Public Miner
-Fetch an active public miner from:
-- Operator directory: https://docs.flop.network/operators?network=testnet
-- Community miner endpoints thread: https://github.com/flop-labs/network/issues/1884
-- Gateway models list: `curl -s https://gateway.testnet.flop.network/v1/models`
+### Step 4: Discover a Live Public Miner Automatically
+> **Important:** `docs.flop.network/operators?network=testnet` and Flopscan list registered miner accounts, **not** public HTTPS URLs yet. Independent operators publish public endpoints in [GitHub Issue #1884](https://github.com/flop-labs/network/issues/1884) (JSON API: `https://api.github.com/repos/flop-labs/network/issues/1884/comments?per_page=100`), and each live miner is verified via `POST <url>/session/info-proof`.
 
-You need three values:
-- `<MINER_SS58>`: miner's SS58 address (`5...`)
-- `<MODEL_SLUG>`: model ID served by that miner (for example `qwen/qwen3-14b` or `qwen/qwen3-8b`)
-- `<MINER_HTTPS_URL>`: miner's public HTTPS endpoint
+Run the built-in discovery script to scan Issue #1884, probe `/session/info-proof` on every candidate, verify `ready: true` and the `flop_testnet` genesis hash, and derive each miner's exact SS58 address and model slug:
+```bash
+node scripts/flop_find_miners.mjs --limit 5
+# Or JSON output / filter by model:
+node scripts/flop_find_miners.mjs --model qwen/qwen3-14b --json --limit 5
+```
+This outputs the exact `<MINER_SS58>`, `<MODEL_SLUG>`, `<MINER_HTTPS_URL>`, and a ready-to-run spend command.
 
 ### Step 5: Run a Settled Direct Session (`>= 3.5 FLOP`, Recommended `9.0 FLOP`)
 Always keep `~0.5` to `1.0 FLOP` free in the wallet for transaction gas. `scripts/flop_spend_session.sh` verifies `/session/info-proof` (readiness, genesis hash, and model slug) before locking escrow:

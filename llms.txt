@@ -21,6 +21,7 @@
 
 ## Scripts
 
+- [scripts/flop_find_miners.mjs](scripts/flop_find_miners.mjs): Auto-discovers live, ready public miner HTTPS endpoints from GitHub Issue #1884 via `POST /session/info-proof`, verifies `flop_testnet` genesis, and derives each miner's SS58 address and model slug.
 - [scripts/flop_faucet_claim.mjs](scripts/flop_faucet_claim.mjs): Signs and submits a single-shot Testnet Agent Faucet claim (string `nonce`, 429/503 safe).
 - [scripts/flop_spend_session.sh](scripts/flop_spend_session.sh): Runs a cooperative direct inference session (`>= 3.5 FLOP`, default `9.0 FLOP`) and settles on-chain to mint Agent Vouchers.
 - [scripts/flop_check_vouchers.mjs](scripts/flop_check_vouchers.mjs): Queries `wss://testnet.flop.network/` directly for free FLOP balance and all three voucher balances.

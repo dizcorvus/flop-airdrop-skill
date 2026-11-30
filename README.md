@@ -107,13 +107,16 @@ Requires **Node.js 20+** and `@flop-labs/cli` (`0.10.5+`).
    ```bash
    FLOP_WALLET_DIR=./secrets/flop-testnet-wallet node scripts/flop_faucet_claim.mjs
    ```
-3. **Spend testnet FLOP on a real inference session** (minimum **3.5 FLOP**, recommended **9.0 FLOP** per 10 FLOP claimed so the miner covers its ~1.31 FLOP on-chain settlement fee):
+3. **Find a live, ready public testnet miner automatically** (scans [GitHub Issue #1884](https://github.com/flop-labs/network/issues/1884), probes `POST /session/info-proof`, verifies genesis hash, and prints the exact SS58 + model + ready-to-run spend command):
+   ```bash
+   node scripts/flop_find_miners.mjs --limit 5
+   ```
+4. **Spend testnet FLOP on a real inference session** (minimum **3.5 FLOP**, recommended **9.0 FLOP** per 10 FLOP claimed so the miner covers its ~1.31 FLOP on-chain settlement fee):
    ```bash
    FLOP_WALLET_DIR=./secrets/flop-testnet-wallet \
    bash scripts/flop_spend_session.sh 9.0 <MINER_SS58> <MODEL_SLUG> <MINER_HTTPS_URL> "Reply with one word: pong"
    ```
-   Find live public testnet miners on [docs.flop.network/operators?network=testnet](https://docs.flop.network/operators?network=testnet) or [GitHub Issue #1884](https://github.com/flop-labs/network/issues/1884).
-4. **Verify your Agent Vouchers on-chain** (queries `wss://testnet.flop.network/` directly):
+5. **Verify your Agent Vouchers on-chain** (queries `wss://testnet.flop.network/` directly):
    ```bash
    node scripts/flop_check_vouchers.mjs <YOUR_SS58_ADDRESS>
    ```
@@ -216,6 +219,7 @@ flop-airdrop-skill/
 │   ├── contribution-templates.md    # Miner & Validator GitHub issue templates
 │   └── sonnet-contest-guide.md      # Historical archive (closed Sept 2026 contest)
 └── scripts/
+    ├── flop_find_miners.mjs         # Auto-discover live ready miners from Issue #1884
     ├── flop_faucet_claim.mjs        # Signed faucet claim (string nonce + 429 safe)
     ├── flop_spend_session.sh        # Cooperative direct inference session + settle
     └── flop_check_vouchers.mjs      # Direct WSS RPC balance & voucher reader

@@ -45,8 +45,8 @@ Vouchers are non-transferable in runtime `1014042`.
    Sign the exact 150-byte UTF-8 string `flop-faucet-agent/v1|<genesis>|<ss58>|<nonce>` with sr25519 and send `"nonce": "<string>"` in JSON. Sending a numeric JSON `nonce` returns `401 claim_signature_invalid`. Use `scripts/flop_faucet_claim.mjs`.
 2. **Minimum spend per inference session:**
    Miners pay roughly `1.31 FLOP` on-chain to call `registerSessionEvidence` ([GitHub Issue #163](https://github.com/flop-labs/network/issues/163)). Spending `0.5 FLOP` leaves the payment channel open and mints zero vouchers. Spend at least **3.5 FLOP** (recommended **9.0 FLOP** per 10 FLOP faucet claim) and keep `~0.5` to `1.0 FLOP` free for gas.
-3. **Flopscan REST API can return `503`:**
-   Flopscan's `/api/*` endpoints can intermittently return `503 Era-T reader unavailable`. Always read balances and vouchers directly over WebSocket RPC using `node scripts/flop_check_vouchers.mjs <SS58>`.
+3. **Flopscan REST API can return `503` and does not list miner HTTPS URLs:**
+   Flopscan's `/api/*` endpoints can intermittently return `503 Era-T reader unavailable`, and neither Flopscan nor `docs.flop.network/operators?network=testnet` publishes public miner HTTPS URLs yet. Read balances/vouchers directly over WebSocket RPC using `node scripts/flop_check_vouchers.mjs <SS58>`, and discover live ready miner endpoints using `node scripts/flop_find_miners.mjs --limit 5` (probes `POST /session/info-proof` on endpoints from GitHub Issue `#1884`).
 4. **Miner allowlist first, GPU rental second:**
    Do not advise renting a GPU VM until the user's miner wallet is approved via [access.yml](https://github.com/flop-labs/network/issues/new?template=access.yml).
 5. **Dedicated VM for GPU miners:**

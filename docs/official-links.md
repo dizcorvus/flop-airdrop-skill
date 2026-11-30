@@ -77,7 +77,7 @@ Testnet vouchers are non-transferable in runtime `1014042` (`isFrozen: true` or 
 | Container image manifest | https://flop.network/releases.json | Pinned GHCR container image digests and decode policies |
 | Miner allowlist request template | https://github.com/flop-labs/network/issues/new?template=access.yml | Open this issue to get allowlisted for testnet miner stake |
 | Validator application template | https://github.com/flop-labs/network/issues/new?template=operator-application.yml | Open this issue to apply as a testnet validator operator |
-| Independent miner endpoints thread | https://github.com/flop-labs/network/issues/1884 | Community-maintained list of live public testnet miners for direct sessions |
+| Independent miner endpoints thread | https://github.com/flop-labs/network/issues/1884 | Community directory of live public testnet miner HTTPS URLs (JSON API: `https://api.github.com/repos/flop-labs/network/issues/1884/comments?per_page=100`; auto-scanned by `scripts/flop_find_miners.mjs`) |
 | Session evidence fee issue | https://github.com/flop-labs/network/issues/163 | Tracks the ~1.31 FLOP on-chain `registerSessionEvidence` fee |
 
 ---
