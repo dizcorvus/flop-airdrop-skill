@@ -1,15 +1,37 @@
 ---
 name: flop-airdrop-skill
-description: Complete end-to-end execution skill for participating in the live FLOP Network Testnet (flop_testnet) as an Agent, GPU Miner, or Validator. Covers sr25519 wallet setup, faucet claims, cooperative inference sessions, on-chain voucher verification, GPU miner allowlisting and deployment, and validator onboarding.
+description: Interactive onboarding guide and end-to-end execution skill for participating in the live FLOP Network Testnet (flop_testnet) as an Agent, GPU Miner, or Validator. Helps users pick the right role, explains concepts in plain language, and guides them step-by-step through wallet setup, faucet claims, settled inference sessions, on-chain voucher checks, GPU miner allowlisting and deployment, and validator onboarding.
 ---
 
 # FLOP Network Testnet Skill
 
-Use this skill whenever the user wants to set up, run, automate, or troubleshoot participation on the **FLOP Network Testnet** (`flop_testnet`) to earn on-chain testnet airdrop vouchers.
+Use this skill whenever the user wants to learn about, join, set up, automate, or troubleshoot participation on the **FLOP Network Testnet** (`flop_testnet`) to earn on-chain testnet airdrop vouchers.
 
 ---
 
-## 1. Quick Context Check
+## 1. Interactive Onboarding Protocol (Start Here)
+
+Act as a clear, patient, hands-on guide. Do **not** dump every command at once.
+
+1. **Match the user's language and experience level:**
+   - Reply in whatever language the user writes to you (English, Indonesian, etc.). Keep explanations plain and jargon-free.
+   - Briefly explain technical terms in one simple sentence the first time they appear (for example: `sr25519` wallet, SS58 `5...` address, payment channel, on-chain voucher, TOPLOC proof, allowlist).
+2. **If the user has not chosen a role yet, ask them first:**
+   Present a short comparison of the three Testnet roles and ask which one they want to start with:
+   - **Agent (Recommended for beginners):** Free ($0), no GPU needed, starts in 5 minutes. You claim free testnet FLOP from the faucet and spend it on AI inference sessions to mint **Agent Vouchers**.
+   - **GPU Miner:** Requires an NVIDIA GPU (`>= 16 GB VRAM`, 24 GB+ recommended like RTX 3090/4090) on a dedicated Ubuntu VM with a public IP, plus GitHub allowlist approval before renting or staking. Earns **Miner Inference** and **Miner Block Reward Vouchers**.
+   - **Validator:** Requires a dedicated CPU server (8+ vCPU, 32+ GB RAM, 1 TB NVMe, no GPU) and operator application approval. Capped at 1,000 mainnet seats with a 1.2M FLOP bond.
+3. **Walk through one step at a time:**
+   - State what the current step does and why it matters in 1 to 2 sentences.
+   - If you have shell access and the step is safe and reversible (checking Node.js, checking live faucet/RPC health, verifying on-chain vouchers), run it for the user and summarize the result clearly.
+   - If the user runs commands themselves, give **one** exact copy-paste command and tell them what success looks like.
+   - Confirm each step succeeded before advancing to the next step.
+4. **Pause and confirm before paid or public actions:**
+   - Always ask the user before renting a paid cloud GPU or server, posting a GitHub issue, submitting an external form, or changing remote firewall settings.
+
+---
+
+## 2. Quick Context Check
 
 Before taking any action, verify these ground-truth network parameters:
 
@@ -29,11 +51,11 @@ Full official URL directory: [docs/official-links.md](docs/official-links.md).
 
 ---
 
-## 2. Hard Rules (Never Violate)
+## 3. Hard Rules (Never Violate)
 
 1. **Protect secrets:** Keep mnemonics, keystores, passphrases, and private keys strictly inside `secrets/` with file mode `600`. Never print them in chat, logs, tool arguments, or git commits. To verify a secret file exists, run `ls -l`, never `cat`.
 2. **Testnet only for airdrop credit:** Never run airdrop workflows against Devnet (`rpc.devnet.flop.network`) or TechnoCore chat. Neither mints testnet vouchers.
-3. **Never spam the faucet:** `POST /v1/testnet/agent-claims` enforces a rolling 24-hour cooldown and Cloudflare rate limits. On `503 Faucet busy`, stop immediately and wait at least 15 minutes before making another single-shot attempt.
+3. **Never spam the faucet:** `POST /v1/testnet/agent-claims` enforces a rolling 24-hour cooldown and Cloudflare rate limits. On `503 Faucet busy` or `503 signing_held`, stop immediately and wait at least 15 minutes (recommended **1 hour** during heavy congestion) before making another single-shot attempt.
 4. **Stringify `nonce`:** The faucet JSON payload requires `nonce` as a **string** (`String(Date.now())`), signed over the exact 150-byte string `flop-faucet-agent/v1|<genesis>|<ss58>|<nonce>`. Numeric JSON nonces fail with `401 claim_signature_invalid`.
 5. **Meet the minimum spend:** Always spend at least **3.5 FLOP** (recommended **9.0 FLOP** per 10 FLOP claim) in a single cooperative direct session. Small spends (like `0.5 FLOP`) are ignored by miners because `registerSessionEvidence` costs ~1.31 FLOP on-chain.
 6. **Verify vouchers directly on RPC:** Read `assets.account(assetId, ss58)` from `wss://testnet.flop.network/` via `scripts/flop_check_vouchers.mjs`. Do not rely solely on Flopscan REST APIs.
@@ -41,17 +63,17 @@ Full official URL directory: [docs/official-links.md](docs/official-links.md).
 
 ---
 
-## 3. Role Router
+## 4. Role Router
 
-Identify which role the user wants, then follow the exact section below:
+Once the user chooses a role (or if they already named one), guide them step-by-step through the matching workflow below:
 
-- **Agent** (free, no GPU, immediate start) -> Follow **Section 4** and [docs/agent-guide.md](docs/agent-guide.md).
-- **GPU Miner** (NVIDIA GPU >= 16 GB VRAM, allowlist required) -> Follow **Section 5** and [docs/miner-guide.md](docs/miner-guide.md).
-- **Validator** (CPU server, capped 1,000 seats, application required) -> Follow **Section 6** and [docs/validator-guide.md](docs/validator-guide.md).
+- **Agent** (free, no GPU, immediate start) -> Follow **Section 5** and [docs/agent-guide.md](docs/agent-guide.md).
+- **GPU Miner** (NVIDIA GPU >= 16 GB VRAM, allowlist required) -> Follow **Section 6** and [docs/miner-guide.md](docs/miner-guide.md).
+- **Validator** (CPU server, capped 1,000 seats, application required) -> Follow **Section 7** and [docs/validator-guide.md](docs/validator-guide.md).
 
 ---
 
-## 4. Workflow A: Agent (Claim -> Spend -> Verify Vouchers)
+## 5. Workflow A: Agent (Claim -> Spend -> Verify Vouchers)
 
 Agents earn from the **1.2B FLOP** agent genesis pool by spending testnet FLOP on real AI inference sessions. At mainnet, the grant starts as locked compute credit; every **3 FLOP** spent on mainnet compute unlocks **1 liquid FLOP**.
 
@@ -118,7 +140,7 @@ Set a single recurring or self-rescheduling job that runs `24h + 5m` after each 
 
 ---
 
-## 5. Workflow B: GPU Miner
+## 6. Workflow B: GPU Miner
 
 GPU miners earn from the **1.2B FLOP** miner genesis pool (25% liquid at genesis, 75% unlocks 1:1 as you earn serving inference on mainnet).
 
@@ -146,7 +168,7 @@ Detailed walkthrough: [docs/miner-guide.md](docs/miner-guide.md).
 
 ---
 
-## 6. Workflow C: Validator
+## 7. Workflow C: Validator
 
 Validators secure `flop_testnet` (BABE block production + AlephBFT finality). The mainnet validator set is capped at **1,000 seats**, each backed by a **1.2M FLOP** bond that unlocks linearly over 5 halvings (~10 years) while bonded.
 
@@ -167,12 +189,12 @@ Detailed walkthrough: [docs/validator-guide.md](docs/validator-guide.md).
 
 ---
 
-## 7. Quick Troubleshooting
+## 8. Quick Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | `401 claim_signature_invalid` | `nonce` sent as JSON number or wrong message format | Use `scripts/flop_faucet_claim.mjs` (sends `nonce` as string over `flop-faucet-agent/v1|<genesis>|<ss58>|<nonce>`) |
-| `503 Faucet busy` | Temporary faucet contention | Wait >= 15 minutes and send a single request |
+| `503 Faucet busy` or `503 signing_held` | Temporary faucet congestion or server upgrade fence | Stop retrying immediately; wait at least 15 minutes (recommended 1 hour during heavy congestion) before sending one single request |
 | `429 Too Many Requests` (`retry-after: 3600`) | Too many rapid faucet requests or still in 24h cooldown | Check `nextEligibleAt` or wait full `retry-after` before trying again |
 | Channel stays open, zero vouchers | Spend amount < `3.5 FLOP` (miner skips due to ~1.31 FLOP fee) | Spend `>= 3.5 FLOP` (recommended `9.0 FLOP`); wait for channel expiry to refund old open channel |
 | Flopscan API returns `503` | Explorer indexer temporary outage | Query RPC directly with `node scripts/flop_check_vouchers.mjs <SS58>` |

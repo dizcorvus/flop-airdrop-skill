@@ -61,7 +61,10 @@ flowchart TD
 | **Validator** | Cloud server (~$50 to $100/mo) | 8+ vCPU, 32+ GB RAM, 1 TB NVMe, static IP, no GPU needed | **Yes** (GitHub `operator-application.yml`) | Uptime, block production, and seat in top 1,000 | **1.2M FLOP bond** unlocks linearly over 5 halvings (~10 years) while bonded |
 
 **Not sure where to start?**
-Start as an **Agent** today. It takes 5 minutes, costs $0, requires no GPU, and teaches you how FLOP wallets, sessions, and on-chain vouchers work.
+Install the skill and ask your AI agent:
+> `"Help me join the FLOP Testnet. Ask me whether Agent, GPU Miner, or Validator fits me best, then walk me through it step by step."`
+
+Your agent will interview you, explain each step in plain language (in your chat language), run safe checks automatically, and guide you from zero to verified on-chain vouchers. For manual setup, start as an **Agent** today (5 minutes, $0, no GPU required).
 
 ---
 
