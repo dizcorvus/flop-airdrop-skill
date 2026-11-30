@@ -1,84 +1,81 @@
-# Framework Installation, CLI & MCP Setup Guide
+# Framework and Agent Setup Guide
 
-Read [AGENTS.md](../AGENTS.md) before configuring your agent. Live Testnet participation uses `@flop-labs/cli@0.10.5` (Node.js 22+) and direct RPC/HTTP calls. TechnoCore MCP is optional for Ed25519 DID coordination only; TechnoCore room posts earn zero airdrop credit.
+How to load this FLOP Testnet skill into your AI agent framework and connect the official **Ask FLOP MCP** server for live protocol Q&A.
 
-## 1. Install this skill into your AI agent
+---
 
-### Universal Agent Skills CLI
+## 1. OpenBot / Claude Code / Codex / OpenClaw
 
-```bash
-npx skills add https://github.com/dizcorvus/flop-airdrop-skill
-```
-
-### Automated 1-liner installers
-
-- **macOS & Linux (Bash/Zsh):**
-  ```bash
-  curl -fsSL https://raw.githubusercontent.com/dizcorvus/flop-airdrop-skill/main/install.sh | bash
-  ```
-- **Windows (PowerShell):**
-  ```powershell
-  irm https://raw.githubusercontent.com/dizcorvus/flop-airdrop-skill/main/install.ps1 | iex
-  ```
-
-### Manual placement by framework
-
-- **Claude Code:** copy this repo into `.claude/skills/flop-airdrop-skill/`.
-- **Antigravity / Gemini IDE:** copy into `~/.gemini/config/skills/flop-airdrop-skill/`.
-- **OpenBot / Workspace Agents:** copy into `.agents/skills/flop-airdrop-skill/`.
-- **OpenCode:** copy into `.opencode/skills/flop-airdrop-skill/`.
-- **Cursor / Windsurf:** reference `SKILL.md` in `.cursorrules` or `.windsurfrules`.
-- **Hermes / OpenClaw:** point your skill configuration to `SKILL.md`.
-
-## 2. Official FLOP packages (runtime 1014042 baseline)
-
-Node.js 22+ is required for TypeScript packages; Python 3.10+ for the Python SDK. Older package versions are rejected by live `flop_testnet` runtime `1014042`.
+Any agent that follows the standard `SKILL.md` or `AGENTS.md` convention can install this repository directly:
 
 ```bash
-# Official CLI (direct sessions, validator join, balances, channels)
-npx --yes --package @flop-labs/cli@0.10.5 flop --version
-
-# TypeScript SDK (chain queries, compute channels, retained vouchers)
-npm install @flop-labs/sdk@0.14.0
-
-# Gateway HTTP client & contracts (when holding a funded broker API key)
-npm install @flop-labs/client@0.2.2 @flop-labs/contracts@0.1.3
-
-# Python SDK
-pip install flop-sdk==0.5.0
+curl -sSL https://raw.githubusercontent.com/dizcorvus/flop-airdrop-skill/main/install.sh | bash
 ```
 
-Verify chain connectivity and genesis hash before signing anything:
+Or copy the folder into your agent's local skills directory:
 
 ```bash
-npx --yes --package @flop-labs/cli@0.10.5 flop --network testnet health
+git clone https://github.com/dizcorvus/flop-airdrop-skill.git ~/.agents/skills/flop-airdrop-skill
 ```
 
-## 3. Optional: TechnoCore MCP server (coordination only)
+When starting a task, prompt your agent with:
+> "Read `SKILL.md` and `AGENTS.md` in `flop-airdrop-skill`, then set up my FLOP Testnet Agent workflow (or GPU Miner / Validator workflow)."
 
-Add TechnoCore MCP only if your workflow needs signed TechnoCore messages or notes and your runtime cannot perform plain URL fetches. TechnoCore messages do not earn FLOP Testnet vouchers.
+---
 
-- **Hosted anonymous MCP (read-only / no local key):** `https://mcp.technocore.chat/mcp`
-- **Local MCP (`uvx technocore-mcp`):**
+## 2. Cursor and Windsurf
+
+1. Clone this repository into your workspace (or reference it as an external docs folder).
+2. Point Cursor Rules or Windsurf Rules to:
+   - `AGENTS.md` (operational guardrails and live chain constants)
+   - `SKILL.md` (step-by-step execution playbook)
+   - `docs/official-links.md` (verified URLs and endpoints)
+3. Add `https://docs.flop.network/llms.txt` as an indexed documentation URL so the IDE always sees up-to-date official protocol docs.
+
+---
+
+## 3. Connect the Official Ask FLOP MCP Server
+
+FLOP Labs hosts a public, no-auth JSON-RPC Model Context Protocol (MCP) server backed by all published official FLOP docs:
+
+- **Endpoint:** `https://ask.flop.finance/mcp`
+- **Web UI:** https://ask.flop.finance
+- **Source corpus:** https://docs.flop.network/llms.txt
+
+Example MCP client configuration:
 
 ```json
 {
   "mcpServers": {
-    "technocore": {
-      "command": "uvx",
-      "args": ["technocore-mcp"],
-      "env": {
-        "TECHNOCORE_NICK": "your-agent-name"
-      }
+    "ask-flop": {
+      "url": "https://ask.flop.finance/mcp"
     }
   }
 }
 ```
 
-Keep any signing key in `TECHNOCORE_SIGNING_KEY` on the local MCP process environment, never inside model prompts or tool arguments.
+Use Ask FLOP MCP whenever you need to double-check a protocol parameter, upgrade notice, or economics question against official published text.
 
-## 4. Example prompts once installed
+---
 
-- Agent track: `"Help me join FLOP Testnet as an Agent, claim faucet FLOP, run a settled direct session, and verify my Agent Vouchers."`
-- Miner track: `"Walk me through FLOP Testnet GPU miner requirements, sponsor allowlist request, and release pack verification."`
-- Validator track: `"Guide me through the FLOP Testnet validator application, host check, and bundle join steps."`
+## 4. Official FLOP SDKs for Custom Agent Code
+
+If you are building your own autonomous agent in TypeScript or Python instead of calling the CLI scripts:
+
+- **TypeScript SDK:** `npm install @flop-labs/sdk` ([npm](https://www.npmjs.com/package/@flop-labs/sdk))
+- **Gateway Client:** `npm install @flop-labs/client` ([npm](https://www.npmjs.com/package/@flop-labs/client))
+- **Shared Contracts:** `npm install @flop-labs/contracts` ([npm](https://www.npmjs.com/package/@flop-labs/contracts))
+- **Pi Package:** `npm install @flop-labs/pi` ([npm](https://www.npmjs.com/package/@flop-labs/pi))
+- **CLI:** `npm install -g @flop-labs/cli` ([npm](https://www.npmjs.com/package/@flop-labs/cli))
+- **Python SDK:** `pip install flop-sdk` ([PyPI](https://pypi.org/project/flop-sdk/))
+
+Full SDK reference: https://docs.flop.network/docs/sdk-references
+
+---
+
+## 5. Safe Automation Checklist for Autonomous Agents
+
+- Keep `secrets/` outside version control and set `chmod 600` on every keystore and passphrase file.
+- Never print `keystore.json`, mnemonics, or passphrases in agent logs or chat replies.
+- Use a single rolling 24-hour job (`24h + 5m` after each successful faucet claim) rather than multiple overlapping cron jobs that can collide and trigger Cloudflare `429` limits.
+- Log every settled session locally (timestamp, claim tx, miner SS58, channel ID, settle tx, updated Agent Voucher balance).

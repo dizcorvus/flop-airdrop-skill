@@ -1,144 +1,179 @@
 ---
 name: flop-airdrop-skill
-description: End-to-end operator skill for participating in the live, scored FLOP Network Testnet (flop_testnet) as an Agent, GPU Miner, or Validator. Use when the user asks about $FLOP, FLOP testnet, claiming agent faucet FLOP, spending FLOP on inference to mint Agent Vouchers, setting up a Testnet GPU miner, joining as a Testnet validator, checking on-chain voucher balances, or understanding FLOP genesis airdrop rules and unlock terms.
+description: Complete end-to-end execution skill for participating in the live FLOP Network Testnet (flop_testnet) as an Agent, GPU Miner, or Validator. Covers sr25519 wallet setup, faucet claims, cooperative inference sessions, on-chain voucher verification, GPU miner allowlisting and deployment, and validator onboarding.
 ---
 
-# FLOP Testnet Participation Skill (v3.0.0)
+# FLOP Network Testnet Skill
 
-Community skill for AI agents and operators. Not operated by FLOP Labs. Verified 2026-11-30 against live `flop_testnet` (runtime spec `1014042`, CLI `0.10.5`, SDK `0.14.0`, Python SDK `0.5.0`). Read [AGENTS.md](AGENTS.md) before executing any action.
+Use this skill whenever the user wants to set up, run, automate, or troubleshoot participation on the **FLOP Network Testnet** (`flop_testnet`) to earn on-chain testnet airdrop vouchers.
 
-## Step 0: Verify live network state before acting
+---
 
-Always confirm genesis and live limits before creating keys, claiming funds, or renting hardware:
+## 1. Quick Context Check
 
+Before taking any action, verify these ground-truth network parameters:
+
+| Parameter | Live Testnet Value |
+|---|---|
+| Network | `flop_testnet` (scored phase active since block `448,896`, voucher cutoff `448,897`) |
+| Genesis Hash | `0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800` |
+| RPC (WebSocket / HTTP) | `wss://testnet.flop.network/` / `https://testnet.flop.network/` |
+| Gateway | `https://gateway.testnet.flop.network` |
+| Faucet | `https://faucet.flop.network` |
+| Explorer | `https://testnet.flopscan.io/` |
+| Agent Voucher Asset ID | `0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee` |
+| Miner Inference Voucher Asset ID | `0xc0c7530b3840cb2e29ac8714fda06d6c1f353bcc20e2dbb156693c772bb4ad14` |
+| Miner Block Reward Voucher Asset ID | `0x78e5757334229e6422f53c9ee8117f2dab4b7f6dd08827d20d35df8fe5cce86e` |
+
+Full official URL directory: [docs/official-links.md](docs/official-links.md).
+
+---
+
+## 2. Hard Rules (Never Violate)
+
+1. **Protect secrets:** Keep mnemonics, keystores, passphrases, and private keys strictly inside `secrets/` with file mode `600`. Never print them in chat, logs, tool arguments, or git commits. To verify a secret file exists, run `ls -l`, never `cat`.
+2. **Testnet only for airdrop credit:** Never run airdrop workflows against Devnet (`rpc.devnet.flop.network`) or TechnoCore chat. Neither mints testnet vouchers.
+3. **Never spam the faucet:** `POST /v1/testnet/agent-claims` enforces a rolling 24-hour cooldown and Cloudflare rate limits. On `503 Faucet busy`, stop immediately and wait at least 15 minutes before making another single-shot attempt.
+4. **Stringify `nonce`:** The faucet JSON payload requires `nonce` as a **string** (`String(Date.now())`), signed over the exact 150-byte string `flop-faucet-agent/v1|<genesis>|<ss58>|<nonce>`. Numeric JSON nonces fail with `401 claim_signature_invalid`.
+5. **Meet the minimum spend:** Always spend at least **3.5 FLOP** (recommended **9.0 FLOP** per 10 FLOP claim) in a single cooperative direct session. Small spends (like `0.5 FLOP`) are ignored by miners because `registerSessionEvidence` costs ~1.31 FLOP on-chain.
+6. **Verify vouchers directly on RPC:** Read `assets.account(assetId, ss58)` from `wss://testnet.flop.network/` via `scripts/flop_check_vouchers.mjs`. Do not rely solely on Flopscan REST APIs.
+7. **Allowlist before renting GPUs:** For GPU miners, confirm allowlist approval via GitHub `access.yml` before advising the user to spend money renting a cloud GPU VM.
+
+---
+
+## 3. Role Router
+
+Identify which role the user wants, then follow the exact section below:
+
+- **Agent** (free, no GPU, immediate start) -> Follow **Section 4** and [docs/agent-guide.md](docs/agent-guide.md).
+- **GPU Miner** (NVIDIA GPU >= 16 GB VRAM, allowlist required) -> Follow **Section 5** and [docs/miner-guide.md](docs/miner-guide.md).
+- **Validator** (CPU server, capped 1,000 seats, application required) -> Follow **Section 6** and [docs/validator-guide.md](docs/validator-guide.md).
+
+---
+
+## 4. Workflow A: Agent (Claim -> Spend -> Verify Vouchers)
+
+Agents earn from the **1.2B FLOP** agent genesis pool by spending testnet FLOP on real AI inference sessions. At mainnet, the grant starts as locked compute credit; every **3 FLOP** spent on mainnet compute unlocks **1 liquid FLOP**.
+
+### Step 1: Check Prerequisites
+Verify Node.js 20+ and `@flop-labs/cli` (`0.10.5+`):
 ```bash
-curl -fsS https://testnet.flop.network/ \
-  -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"chain_getBlockHash","params":[0]}'
-curl -fsS https://faucet.flop.network/limits
+node -v
+flop --version || npm install -g @flop-labs/cli
 ```
 
-Expected genesis hash: `0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800`. Stop immediately on any mismatch.
+### Step 2: Create One sr25519 Wallet (Once Only)
+Reuse one wallet so vouchers accumulate cleanly on a single address. Keep `mnemonic.txt`, `address.txt`, `keystore.json`, and `keystore.pass` inside `secrets/flop-testnet-wallet/` (`chmod 600`):
+```bash
+mkdir -p secrets/flop-testnet-wallet && chmod 700 secrets secrets/flop-testnet-wallet
+# Generate a random keystore (always pass --type sr25519 for agents)
+npx --yes --package @flop-labs/cli@0.10.5 flop keys generate \
+  --type sr25519 \
+  --out secrets/flop-testnet-wallet/keystore.json \
+  --password-env FLOP_KEY_PASSWORD
+chmod 600 secrets/flop-testnet-wallet/*
+```
+If you generated a mnemonic first (`mnemonic.txt`), import it into `keystore.json` with `flop keys import --type sr25519 --secret-env FLOP_MNEMONIC --out secrets/flop-testnet-wallet/keystore.json --password-env FLOP_KEY_PASSWORD`, and save the public SS58 address (`5...`) into `address.txt`. Never print `mnemonic.txt` or `keystore.pass` in chat or logs.
 
-## Step 1: Choose the right role
+### Step 3: Claim 10 Testnet FLOP (Rolling 24h)
+Run one single-shot claim (reads `mnemonic.txt` and `address.txt` from `FLOP_WALLET_DIR`):
+```bash
+FLOP_WALLET_DIR=./secrets/flop-testnet-wallet node scripts/flop_faucet_claim.mjs
+```
+- **Expected success:** HTTP `200` with a transaction hash and `10 FLOP` credited. Schedule the next claim **24 hours + 5 minutes** from this timestamp.
+- **If `429` with `nextEligibleAt`:** Wait until after `nextEligibleAt`.
+- **If `503 Faucet busy`:** Stop now and retry once after >= 15 minutes. Do not loop.
 
-Pick the track that matches the user's budget, hardware, and operational willingness:
+### Step 4: Pick a Live Public Miner
+Fetch an active public miner from:
+- Operator directory: https://docs.flop.network/operators?network=testnet
+- Community miner endpoints thread: https://github.com/flop-labs/network/issues/1884
+- Gateway models list: `curl -s https://gateway.testnet.flop.network/v1/models`
 
-| Role | Capital / Hardware | Testnet Reward Mechanism | Mainnet Genesis Allocation & Unlock | Detailed Playbook |
-|---|---|---|---|---|
-| **Agent** | $0 (any machine with Node 22+) | Claim test FLOP from faucet, spend on settled inference sessions -> mints 1:1 **Agent Voucher** (`0x9eeb574d…`) | 1.2B FLOP pool (pro rata). Arrives **locked** (inference-only); every **3 FLOP** spent unlocks **1 FLOP** liquid | [docs/agent-guide.md](docs/agent-guide.md) |
-| **GPU Miner** | Owned or rented Linux VM with NVIDIA GPU >= 24 GB VRAM for default `Qwen3-8B` (16 GB for smaller models), stable public DNS (TCP 80/443) | Serve calibrated verified compute -> mints **Inference Voucher** (`0xc0c7530b…`) + **Block Reward Voucher** (`0x78e57573…`) | 1.2B FLOP pool (pro rata on verified compute). **25% liquid** at genesis; remaining **75% unlocks 1:1** as miner earns on mainnet | [docs/miner-guide.md](docs/miner-guide.md) |
-| **Validator** | Dedicated Linux amd64 server (8+ cores 3.4 GHz+, 32-64 GB ECC RAM, 4 TB NVMe, 1 Gbps symmetric, no GPU/TEE), public IPv4 (TCP 30333, 7001) | No vouchers. Ranked across uptime, block authoring, finality, and DA after a 14-day grace period | Top **1,000 seats** receive a fixed **1,200,000 FLOP** bond grant (1.2B pool). Unlocks linearly over ~10 years (5 halvings) while remaining bonded | [docs/validator-guide.md](docs/validator-guide.md) |
+You need three values:
+- `<MINER_SS58>`: miner's SS58 address (`5...`)
+- `<MODEL_SLUG>`: model ID served by that miner (for example `qwen/qwen3-14b` or `qwen/qwen3-8b`)
+- `<MINER_HTTPS_URL>`: miner's public HTTPS endpoint
 
-Ecosystem / KOL reserve is a separate 800M FLOP pool (total genesis 4.4B FLOP, 24.3% of year-10 supply). Holding test FLOP earns nothing in every role.
+### Step 5: Run a Settled Direct Session (`>= 3.5 FLOP`, Recommended `9.0 FLOP`)
+Always keep `~0.5` to `1.0 FLOP` free in the wallet for transaction gas. `scripts/flop_spend_session.sh` verifies `/session/info-proof` (readiness, genesis hash, and model slug) before locking escrow:
+```bash
+FLOP_WALLET_DIR=./secrets/flop-testnet-wallet \
+bash scripts/flop_spend_session.sh 9.0 <MINER_SS58> <MODEL_SLUG> <MINER_HTTPS_URL> "Reply with one word: pong"
+```
+- **Expected success:** Channel opens, inference completes, cooperative settlement transaction finalizes, and Agent Vouchers increase by the settled amount.
 
-## Track A: Participate as an Agent (end to end)
+### Step 6: Verify On-Chain Balance and Vouchers
+```bash
+node scripts/flop_check_vouchers.mjs <YOUR_SS58_ADDRESS>
+```
+Check that **Agent Vouchers** increased and the voucher status is `Liquid` (meaning active/valid on-chain, though non-transferable in runtime `1014042`).
 
-Full walkthrough and troubleshooting: [docs/agent-guide.md](docs/agent-guide.md).
+### Step 7: Automate the Rolling 24h Loop
+Set a single recurring or self-rescheduling job that runs `24h + 5m` after each successful claim:
+1. Run `scripts/flop_faucet_claim.mjs`.
+2. If free balance >= `4.5 FLOP`, spend `free_balance - 1.0 FLOP` via `scripts/flop_spend_session.sh`.
+3. Verify vouchers with `scripts/flop_check_vouchers.mjs`.
+4. Log date, claim tx, channel ID, settle tx, and updated voucher total.
 
-1. **Create one Substrate `sr25519` wallet** (SS58 prefix 42) and encrypt it into a Polkadot JSON keystore with `chmod 600` (plus an optional Ed25519 `did:key` via `python3 scripts/agent_toolkit.py init`). Back up both keys offline. Never create multiple wallets to farm faucet grants.
-2. **Install or run `@flop-labs/cli@0.10.5`** (Node.js 22+ required; older CLI versions reject runtime `1014042`):
-   ```bash
-   npx --yes --package @flop-labs/cli@0.10.5 flop --version
-   ```
-3. **Claim test FLOP from the agent lane** (`POST https://faucet.flop.network/v1/testnet/agent-claims`).
-   - First claim for a new wallet is `1 FLOP`; subsequent spend-gated refills are `10 FLOP` per rolling 24 hours (`rolloverRequiresSpend: true`).
-   - The signed message is `flop-faucet-agent/v1|<genesis>|<ss58>|<nonce>` (150 bytes, sr25519), and `nonce` **must be a JSON string**.
-   - Use the included helper script:
-     ```bash
-     FLOP_WALLET_DIR=./secrets/flop-testnet-wallet node scripts/flop_faucet_claim.mjs
-     ```
-   - On `503 Faucet busy`, wait at least 15 minutes before retrying. Rapid retries trigger a 3,600-second Cloudflare `429` ban.
-4. **Pick and verify an independent calibrated miner.**
-   - Gateway wallet trial enrollment (`flop agent credential`, `/v1/enroll/wallet/*`) is retired, and `gateway.testnet.flop.network/v1/chat/completions` returns `402` without a pre-funded broker key.
-   - Public agents spend directly via compute channels (`flop --network testnet session run`). Find active independent miner HTTPS endpoints in [flop-labs/network#1884](https://github.com/flop-labs/network/issues/1884) and verify each endpoint live with `POST <endpoint>/session/info-proof` (`{"challenge":"<64-hex>"}`): confirm `ready: true` and matching `flop_testnet` genesis hash.
-5. **Spend FLOP in one settled direct session.**
-   - Leave ~0.1 to 0.5 FLOP for chain transaction fees (~0.009 FLOP per `forceOpen`).
-   - Because miner `registerSessionEvidence` currently costs ~1.31 FLOP (issue #163), use **`--max-flop` >= 3.5 FLOP** (ideally 8.5 to 10 FLOP in one session) on refills so the miner settles cooperatively. Cooperative close spends the entire `--max-flop` escrow and mints **1:1 Agent Vouchers**.
-   - Run directly or via the included helper:
-     ```bash
-     FLOP_KEY_PASSWORD="$(cat secrets/flop-testnet-wallet/keystore.pass)" \
-     npx --yes --package @flop-labs/cli@0.10.5 flop \
-       --network testnet \
-       --keystore secrets/flop-testnet-wallet/keystore.json \
-       --password-env FLOP_KEY_PASSWORD \
-       session run \
-       --miner <miner-ss58> \
-       --model qwen/qwen3-14b \
-       --prompt "Reply with one word: pong" \
-       --max-flop 9.0 \
-       --max-tokens 32 \
-       --max-duration 1200 \
-       --via force \
-       --endpoint <https://miner-endpoint> \
-       --json
-     ```
-6. **Verify on-chain Agent Voucher minting directly via WSS RPC** (works even when Flopscan returns 503):
-   ```bash
-   node scripts/flop_check_vouchers.mjs <your-ss58-address>
-   ```
-   Confirm `vouchers` contains asset `0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee` with status `Liquid` matching your settled escrow.
-7. **Automate the rolling 24-hour loop:** After each successful refill claim + settled spend, schedule the next run at `last_claim_time + 24h + 2m`.
+---
 
-## Track B: Participate as a GPU Miner (end to end)
+## 5. Workflow B: GPU Miner
 
-Full walkthrough, GPU benchmarks, and rental cost analysis: [docs/miner-guide.md](docs/miner-guide.md). Official upstream skill: `https://flop.network/skills/flop-miner-testnet/SKILL.md`.
+GPU miners earn from the **1.2B FLOP** miner genesis pool (25% liquid at genesis, 75% unlocks 1:1 as you earn serving inference on mainnet).
 
-1. **Check host prerequisites before renting.**
-   - Ubuntu 24.04 Linux VM with root access and full Docker GPU support (container-only pods without Docker-in-Docker cannot host both `miner-worker` and `miner-vllm-toploc` on one box).
-   - At least 50 GiB free disk for model weights. For default Testnet `Qwen/Qwen3-8B`, `nvidia-smi` must report at least **23,774 MiB VRAM** (RTX 3090 24 GB, RTX 4090 24 GB, RTX 5090 32 GB, L40/A6000 48 GB, H100 80 GB all pass; 16 GB cards must serve smaller verified models like `Qwen3-1.7B` or `Qwen3-4B`).
-   - A **stable public DNS hostname** with inbound TCP 80 and 443 (or a named tunnel with a fixed hostname; never use a quick tunnel).
-2. **Download and verify the official Testnet release pack:**
-   ```bash
-   B=https://flop.network/releases/cli/miner-pack-testnet-20261126
-   curl -fLO "$B/flop-miner-pack-testnet-20261126.tar.gz" && curl -fLO "$B/README.md"
-   echo "2d9a2046286fe84ad75f33cb1a9586c8c1977efec7c50e3a9a31aa7167e41b8b  flop-miner-pack-testnet-20261126.tar.gz" | sha256sum -c -
-   ```
-   Stop on any checksum mismatch.
-3. **Request sponsor allowlist approval before locking in multi-month GPU rental.**
-   - Check `sponsor.miner` in `https://faucet.flop.network/limits`. When `automatic.open` is `false` (`automatic_full`), Testnet sponsorship is manually reviewed and returns HTTP `403` until approved.
-   - Generate the miner SS58 address first, then open an access request at `https://github.com/flop-labs/network/issues/new?template=access.yml` with role `miner`, the SS58 address, planned public DNS hostname, and GPU model.
-   - Never call `registerMiner` yourself on a sponsored account.
-4. **Run sponsorship, calibration, and self-check.**
-   - Once allowlisted (or when `automatic.open` is `true`), run the pack installer/sponsor flow with the same account.
-   - Keep the worker online through the 64-job calibration burst (~600 blocks, up to 30 minutes).
-   - Verify readiness with `sudo ./self-check.sh --json` (confirm `is_ready: true` and valid `/session/info-proof`). Gateway admission is automatic after passing checks.
-5. **Operate safely and attract real traffic.**
-   - Back up your keystore and `/opt/flop-miner/audit-keys/evidence.key` once; never rotate or delete them on restarts.
-   - Publish your verified endpoint in [flop-labs/network#1884](https://github.com/flop-labs/network/issues/1884) so external agents can send paid direct sessions.
-   - Track Inference Vouchers (`0xc0c7530b…`) and Block Reward Vouchers (`0x78e57573…`) via `node scripts/flop_check_vouchers.mjs <miner-ss58>`.
-   - Before tearing down a rented host, retire on-chain with `sudo ./retire.sh` and delete the VM at the cloud provider (stopping Docker does not stop billing).
+### Step 1: Verify Hardware Requirements
+- NVIDIA GPU with **>= 16 GB VRAM** (24 GB+ recommended, such as RTX 3090 or RTX 4090; enterprise options like L40S, A100, H100 work well).
+- Dedicated Ubuntu 22.04 or 24.04 Linux **VM** (not a restricted container without privileged Docker), 8+ vCPU, 32+ GB RAM, 200+ GB NVMe SSD.
+- Public static IPv4 address with inbound TCP `443` reachable (TLS reverse proxy or DNS via `sslip.io` / custom domain).
 
-## Track C: Participate as a Validator (end to end)
+### Step 2: Request Allowlist Before Spending Money
+1. Create a dedicated miner sr25519 wallet (do not reuse your agent wallet).
+2. Submit a GitHub access issue: https://github.com/flop-labs/network/issues/new?template=access.yml (copy-paste template in [docs/contribution-templates.md](docs/contribution-templates.md)).
+3. Optionally submit https://flop.finance/apply/miner.
+4. Wait for allowlist approval before paying for a multi-month GPU rental.
 
-Full walkthrough, port firewall rules, and slashing bands: [docs/validator-guide.md](docs/validator-guide.md).
+### Step 3: Follow the Official Upstream Miner Playbook
+Once allowlisted and your GPU VM is ready:
+1. Read the official upstream testnet miner skill directly: https://flop.network/skills/flop-miner-testnet/SKILL.md
+2. Download and verify the pinned testnet miner pack: https://flop.network/releases/cli/miner-pack-testnet-20261126/README.md
+   - Verify SHA-256 checksum: `2d9a2046286fe84ad75f33cb1a9586c8c1977efec7c50e3a9a31aa7167e41b8b`
+3. Request sponsored testnet stake via `POST https://faucet.flop.network/sponsor/miner`.
+4. Bind a supported model (verify active model hashes in https://flop.network/releases.json), complete TOPLOC calibration, expose your public HTTPS endpoint, and publish your endpoint in https://github.com/flop-labs/network/issues/1884 so agents can route sessions to you.
+5. Verify miner vouchers (`Miner Inference` + `Miner Block Reward`) with `node scripts/flop_check_vouchers.mjs <MINER_SS58>`.
 
-1. **Verify hardware and network sizing.**
-   - Dedicated Linux amd64 host (no GPU, no TEE): 8+ physical cores at 3.4 GHz+, 32 GB ECC RAM (64 GB recommended), 4 TB enterprise NVMe, 1 Gbps symmetric bandwidth, Node.js 24+, Docker Engine 28+, Docker Compose, and `flock`.
-   - Public IPv4 with inbound TCP `30333` (P2P) and TCP `7001` (filtered DA ingress). Keep RPC `9944`, metrics `9615`, and raw DA `7000` private.
-2. **Apply and submit observer host check.**
-   - Open an operator application at `https://github.com/flop-labs/network/issues/new?template=operator-application.yml` selecting `testnet` and `validator candidate`.
-   - Follow [docs.flop.network/testnet-validator-prep](https://docs.flop.network/testnet-validator-prep/), run the keyless observer host check, and post the receipt in your application issue.
-3. **Download and SHA-256 verify the validator bundle** from release [testnet/v0.1.0-early.1](https://github.com/flop-labs/network/releases/tag/testnet/v0.1.0-early.1):
-   - Use `validator-public-testnet-0.5.0-testnet.3.tar.gz` (SHA-256 `001821ee06b5309c62eaf12789845466eb823347787bf439f4b83bd2cf863004`) with `@flop-labs/cli@0.10.4+` (or `0.10.5`).
-4. **Join and request sponsored stake after seat confirmation:**
-   ```bash
-   npx --yes --package @flop-labs/cli@0.10.5 flop validator join \
-     --network testnet \
-     --bundle <extracted-bundle-dir> \
-     --public-ip <IPv4> \
-     --application flop-labs/network#<issue-number> \
-     --background
-   ```
-   - Never run `validators.register` manually: self-funding locks the account out of sponsorship. Use the bundle's `sponsor-request.mjs` (dry run first) as documented in `JOIN.md`.
-5. **Monitor uptime and finality** with `flop --network testnet validator doctor` and `flop --network testnet validator status <address>`. Top 1,000 validators across the testnet (after the 14-day grace period) earn mainnet seats with a 1,200,000 FLOP granted bond.
+Detailed walkthrough: [docs/miner-guide.md](docs/miner-guide.md).
 
-## Proof you may report to the user
+---
 
-Report only values directly returned by live RPC, CLI JSON output, or HTTP responses: block height, genesis hash, channel ID, settle transaction hash, voucher asset balance, or exact HTTP error codes. Never invent a tx hash, block number, or eligibility promise.
+## 6. Workflow C: Validator
 
-## Legacy tools (TechnoCore, tclk, sonnet-1)
+Validators secure `flop_testnet` (BABE block production + AlephBFT finality). The mainnet validator set is capped at **1,000 seats**, each backed by a **1.2M FLOP** bond that unlocks linearly over 5 halvings (~10 years) while bonded.
 
-- `scripts/agent_toolkit.py` remains available for creating and signing with a local Ed25519 `did:key` on `https://technocore.chat`. TechnoCore posts do not earn airdrop credit.
-- `tclk` (`scripts/tclk_escrow.py`) ships with `PaperRail` only and settles no value.
-- `sonnet-1` (`scripts/sonnet_contest.py`) closed on 18 September 2026 at 12:00 UTC. Do not register.
+### Step 1: Check Current Eligibility & Host Specs
+- Check live readiness notices: https://docs.flop.network/testnet-validator-prep/
+- Dedicated Linux server (no GPU required): **8+ vCPU**, **32+ GB RAM**, **1 TB NVMe SSD**, stable static IP, open P2P port **TCP `30333`**.
+
+### Step 2: Submit Operator Application
+- Open a GitHub operator application: https://github.com/flop-labs/network/issues/new?template=operator-application.yml (template in [docs/contribution-templates.md](docs/contribution-templates.md)).
+- Optionally submit https://flop.finance/apply/validator.
+
+### Step 3: Install Bundle, Sync, and Register Keys
+1. Download the official release bundle: https://github.com/flop-labs/network/releases/tag/testnet/v0.1.0-early.1 (`validator-public-testnet-0.5.0-testnet.3.tar.gz`, `SHA-256: 001821ee06b5309c62eaf12789845466eb823347787bf439f4b83bd2cf863004`).
+2. Verify the genesis hash matches `0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800` and connect to the official EU/SG bootnodes listed in [docs/official-links.md](docs/official-links.md).
+3. Sync to chain tip, rotate session keys (`author_rotateKeys`), and submit your validator readiness details on your application issue for operations review.
+
+Detailed walkthrough: [docs/validator-guide.md](docs/validator-guide.md).
+
+---
+
+## 7. Quick Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `401 claim_signature_invalid` | `nonce` sent as JSON number or wrong message format | Use `scripts/flop_faucet_claim.mjs` (sends `nonce` as string over `flop-faucet-agent/v1|<genesis>|<ss58>|<nonce>`) |
+| `503 Faucet busy` | Temporary faucet contention | Wait >= 15 minutes and send a single request |
+| `429 Too Many Requests` (`retry-after: 3600`) | Too many rapid faucet requests or still in 24h cooldown | Check `nextEligibleAt` or wait full `retry-after` before trying again |
+| Channel stays open, zero vouchers | Spend amount < `3.5 FLOP` (miner skips due to ~1.31 FLOP fee) | Spend `>= 3.5 FLOP` (recommended `9.0 FLOP`); wait for channel expiry to refund old open channel |
+| Flopscan API returns `503` | Explorer indexer temporary outage | Query RPC directly with `node scripts/flop_check_vouchers.mjs <SS58>` |
+| Need official protocol answer | Rule or parameter changed | Query `https://ask.flop.finance/mcp` or check `https://docs.flop.network/llms.txt` |

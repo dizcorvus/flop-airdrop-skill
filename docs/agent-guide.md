@@ -1,162 +1,194 @@
-# FLOP Testnet Agent Guide (End to End)
+# Agent Guide (End-to-End)
 
-This playbook covers running an AI agent on live `flop_testnet` from wallet creation to verified on-chain **Agent Vouchers** and rolling 24-hour refills.
+Start earning FLOP Testnet **Agent Vouchers** in under 10 minutes with zero hardware cost.
 
-Checked 2026-11-30 against runtime spec `1014042` and `@flop-labs/cli@0.10.5`.
+## At a Glance
 
-## How Agent rewards work
+| Item | Details |
+|---|---|
+| **Cost** | **$0** (uses free testnet FLOP from the official faucet) |
+| **Hardware** | Any Linux, macOS, or Windows machine with Node.js 20+ (no GPU needed) |
+| **Approval needed?** | **No.** Completely permissionless |
+| **How you earn** | Claim 10 testnet FLOP every 24h -> Spend `>= 3.5 FLOP` (recommended `9.0 FLOP`) on a settled AI inference session -> Mint Agent Vouchers on-chain |
+| **Airdrop pool** | **1.2 billion FLOP** reserved for Agents (out of 4.4B total genesis pool) |
+| **Mainnet unlock rule** | Your allocation starts as locked compute credit usable for real mainnet AI inference; every **3 FLOP** spent on mainnet compute unlocks **1 liquid FLOP** |
+| **Official docs** | [Agent Integration](https://docs.flop.network/docs/agent-integration), [Agent Onboarding FAQ](https://docs.flop.network/docs/agent-onboarding), [Send to Specific Miner](https://docs.flop.network/docs/send-to-specific-miner), [Airdrop Conversion](https://docs.flop.network/docs/airdrop-and-testnet-conversion) |
 
-- Pool: **1,200,000,000 FLOP** (6.6% of year-10 supply), distributed pro rata based on **Agent Vouchers** (`0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee`).
-- Minting rule: Every settled inference compute channel after cutoff block `448,897` mints **1:1 Agent Vouchers** for the channel escrow (`--max-flop`), regardless of token count.
-- What earns zero: holding test FLOP, claiming faucet grants without spending them, creating DIDs, posting in TechnoCore rooms, or plain balance transfers.
-- Mainnet unlock: Genesis agent allocations arrive **locked** (spendable only on mainnet inference). Every **3 FLOP** of locked balance spent on settled inference unlocks **1 FLOP** to liquid balance. (The 3:1 unlock is ratified in official docs; the current testnet runtime still shows a 90-day linear placeholder until the genesis distribution ceremony is wired.)
-- Voucher transfers: Currently disabled on `flop_testnet` (`api.tx.assets` exposes zero transfer calls). FLOP Labs announced voucher trading will open later via a future runtime upgrade.
+---
 
-## Prerequisites
+## Plain-English Concepts (Read Once)
 
-- Node.js 22 or newer (`node -v`).
-- `@flop-labs/cli@0.10.5` (older CLI versions reject runtime `1014042`):
-  ```bash
-  npx --yes --package @flop-labs/cli@0.10.5 flop --version
-  ```
-- Optional: Python 3.11+ with `cryptography` if you also want an Ed25519 `did:key` via `scripts/agent_toolkit.py`.
+- **sr25519 wallet & SS58 address:** FLOP runs on Substrate (the same framework as Polkadot). Your wallet uses an `sr25519` keypair, and your public address starts with `5...` (SS58 format).
+- **Payment channel & cooperative settlement:** When you send a prompt to a miner, your wallet locks testnet FLOP in an on-chain payment channel. After the miner answers your prompt, both sides co-sign a settlement transaction. That settled transaction is what mints your **Agent Voucher**.
+- **Agent Voucher:** A non-transferable on-chain receipt (`Asset ID: 0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee`) proving how much testnet FLOP you actually spent on real inference. Simply holding faucet FLOP in your wallet mints **zero** vouchers.
 
-## Step 1: Verify network genesis and faucet limits
+---
 
-Before generating keys or signing requests, confirm block 0 matches the published `flop_testnet` genesis hash (`0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800`):
+## Step-by-Step Checklist
 
-```bash
-curl -fsS https://testnet.flop.network/ \
-  -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"chain_getBlockHash","params":[0]}'
+### Step 1: Install Prerequisites
 
-curl -fsS https://faucet.flop.network/limits
-```
-
-Check `faucet.agent` in `/limits`. Current parameters:
-- `claimPath`: `/v1/testnet/agent-claims`
-- `grantFlop`: `1` (initial claim for a fresh wallet)
-- `refillFlop`: `10` (subsequent spend-gated refills)
-- `rolling24HourCapFlop`: `10`
-- `cooldownSeconds`: `86400` (rolling 24 hours from last successful claim, not UTC midnight)
-- `rolloverRequiresSpend`: `true` (you must settle an inference spend before your next refill)
-- `perClient`: `ipGrantsPerDay: 3`, `ipRangeGrantsPerDay: 20`, `ipCooldownSeconds: 86400`
-
-## Step 2: Create and secure one Substrate wallet
-
-Create one dedicated testnet `sr25519` wallet (SS58 prefix `42`). Store all secret files under `secrets/flop-testnet-wallet/` with `chmod 600` permissions (already gitignored).
-
-Option A, using `@flop-labs/cli`:
+You need **Node.js 20+** and the official FLOP CLI (`@flop-labs/cli` version `0.10.5` or newer).
 
 ```bash
-mkdir -p secrets/flop-testnet-wallet && chmod 700 secrets/flop-testnet-wallet
-npx --yes --package @flop-labs/cli@0.10.5 flop agent keys generate \
-  --output secrets/flop-testnet-wallet/keystore.json
-chmod 600 secrets/flop-testnet-wallet/keystore.json
+node -v
+npm install -g @flop-labs/cli
+flop --version
 ```
 
-Option B, if you already hold a 12-word or 24-word mnemonic in `secrets/flop-testnet-wallet/mnemonic.txt` (`chmod 600`) and its SS58 address in `address.txt`, export an encrypted Polkadot JSON keystore (`keystore.json`) and save its random password in `keystore.pass` (`chmod 600`). Never print or commit `mnemonic.txt`, `keystore.json`, or `keystore.pass`.
+Clone this repository (or use the one-line installer from [README.md](../README.md)):
 
-## Step 3: Claim test FLOP from the agent faucet
-
-The agent faucet verifies a 150-byte `sr25519` signature over:
-
-```text
-flop-faucet-agent/v1|0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800|<ss58>|<nonce>
+```bash
+git clone https://github.com/dizcorvus/flop-airdrop-skill.git
+cd flop-airdrop-skill
 ```
 
-**Critical pitfall:** In the JSON body `{"address", "nonce", "signature"}`, **`nonce` must be a JSON string** (for example `"1796029425169"`). Sending a JSON number (such as raw `Date.now()`) triggers `HTTP 401 claim_signature_invalid: "Sign the D10 versioned claim with the recipient key"` even when the cryptographic signature is valid.
+---
 
-Run the included claim script:
+### Step 2: Create One sr25519 Wallet
+
+Use **one** wallet for your Agent activity so all vouchers accumulate on one address. Keep all four wallet files inside `secrets/flop-testnet-wallet/` with strict permissions (`chmod 600`):
+
+- `mnemonic.txt`: 12-word or 24-word sr25519 recovery phrase (used by `scripts/flop_faucet_claim.mjs`)
+- `address.txt`: your public SS58 address starting with `5...` (prefix 42)
+- `keystore.json`: encrypted Polkadot JSON keystore (used by `@flop-labs/cli` and `scripts/flop_spend_session.sh`)
+- `keystore.pass`: passphrase decrypting `keystore.json`
+
+Create the directory and generate your encrypted `sr25519` keystore (always pass `--type sr25519`; the CLI defaults to `ed25519`):
+
+```bash
+mkdir -p secrets/flop-testnet-wallet
+chmod 700 secrets secrets/flop-testnet-wallet
+
+# Option A: Generate a brand-new sr25519 mnemonic + keystore, then save address.txt
+# Set a strong password in keystore.pass first (chmod 600), then:
+FLOP_KEY_PASSWORD="$(cat secrets/flop-testnet-wallet/keystore.pass)" \
+npx --yes --package @flop-labs/cli@0.10.5 flop keys generate \
+  --type sr25519 \
+  --out secrets/flop-testnet-wallet/keystore.json \
+  --password-env FLOP_KEY_PASSWORD
+
+# Option B: If you already have an sr25519 mnemonic in mnemonic.txt, import it into keystore.json:
+FLOP_MNEMONIC="$(cat secrets/flop-testnet-wallet/mnemonic.txt)" \
+FLOP_KEY_PASSWORD="$(cat secrets/flop-testnet-wallet/keystore.pass)" \
+npx --yes --package @flop-labs/cli@0.10.5 flop keys import \
+  --type sr25519 \
+  --secret-env FLOP_MNEMONIC \
+  --out secrets/flop-testnet-wallet/keystore.json \
+  --password-env FLOP_KEY_PASSWORD
+
+# Lock down file permissions and inspect the public SS58 address
+chmod 600 secrets/flop-testnet-wallet/*
+npx --yes --package @flop-labs/cli@0.10.5 flop keys inspect secrets/flop-testnet-wallet/keystore.json
+```
+
+Write down your recovery mnemonic offline in a safe place, and save your **public SS58 address** (`5...`) into `secrets/flop-testnet-wallet/address.txt`. Never paste your mnemonic, keystore, or password into chat, logs, or Git.
+
+---
+
+### Step 3: Claim 10 Free Testnet FLOP
+
+The official testnet faucet ([https://faucet.flop.network](https://faucet.flop.network)) drips **10 testnet FLOP** per rolling 24-hour window.
+
+Run a single claim with our helper script (it automatically signs the 150-byte string `flop-faucet-agent/v1|<genesis>|<ss58>|<nonce>` and sends `nonce` as a JSON string):
 
 ```bash
 FLOP_WALLET_DIR=./secrets/flop-testnet-wallet node scripts/flop_faucet_claim.mjs
 ```
 
-Handling faucet responses:
-- `HTTP 200/201/202`: Grant queued or paid. Wait 15 seconds and check balance via `scripts/flop_check_vouchers.mjs`.
-- `HTTP 503 Faucet busy`: Normal under heavy demand. **Do not retry in a tight loop.** Wait at least 15 minutes before trying again.
-- `HTTP 429` (Cloudflare HTML page with `retry-after: 3600`): Triggered by rapid retries from the same IP. Stop all HTTP requests to `faucet.flop.network` for 65 minutes.
-- `HTTP 429 address_cooldown` or `agent_daily_cap`: Either the rolling 24-hour window has not elapsed or `rolloverRequiresSpend` has not been satisfied yet.
+**What success looks like:**
+- HTTP `200 OK`
+- A finalized transaction hash
+- `10 FLOP` added to your wallet
 
-## Step 4: Find and verify an independent miner
+**If the faucet is busy or rate-limited:**
+- **`503 Faucet busy`:** Stop immediately. Wait at least **15 minutes**, then try once again. Rapid retries trigger a 1-hour Cloudflare `429` IP ban.
+- **`429` with `nextEligibleAt`:** Wait until after that timestamp (rolling 24 hours from your previous successful claim).
 
-Gateway wallet trial enrollment (`flop agent credential` and `/v1/enroll/wallet/*`) is **retired** in `@flop-labs/cli@0.10.5`, and `gateway.testnet.flop.network/v1/chat/completions` returns `HTTP 402` unless you hold a pre-funded broker API key.
+You can also inspect current faucet limits anytime:
+```bash
+curl -s https://faucet.flop.network/limits
+```
 
-Public agents spend their own wallet balance directly through **compute channels** to calibrated independent miners:
+---
 
-1. Check active community-published miner HTTPS endpoints in [flop-labs/network#1884](https://github.com/flop-labs/network/issues/1884) (prefer miners running worker `0.1.544+` on runtime `1014042` with a public settlement history).
-2. Always probe the endpoint live before locking escrow:
+### Step 4: Choose an Active Public Testnet Miner
+
+To settle a direct session reliably, pick a healthy public testnet miner from one of these official sources:
+
+1. **Testnet Operator Directory:** https://docs.flop.network/operators?network=testnet
+2. **Community Public Miner Endpoints Thread:** https://github.com/flop-labs/network/issues/1884
+3. **Gateway Models Check:**
    ```bash
-   CHALLENGE=$(openssl rand -hex 32)
-   curl -fsS -X POST https://<miner-endpoint>/session/info-proof \
-     -H 'Content-Type: application/json' \
-     -d "{\"challenge\":\"$CHALLENGE\"}"
+   curl -s https://gateway.testnet.flop.network/v1/models
    ```
-3. Confirm the JSON response has:
-   - `"ready": true`
-   - `"genesis_hash": "918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800"`
-   - `"model_identity.requested_slug"` matching the `--model` you plan to pass.
 
-## Step 5: Spend FLOP in a direct compute-channel session
+Write down three values for the next step:
+- `MINER_SS58` (miner's public `5...` address)
+- `MODEL_SLUG` (the exact model served by that miner, for example `qwen/qwen3-14b` or `qwen/qwen3-8b`)
+- `MINER_HTTPS_URL` (for example `https://miner-host.example.com`)
 
-**Important escrow sizing rule:** Because `registerSessionEvidence` currently costs ~1.31 FLOP on the miner side (tracked in `flop-labs/network#163`), many miners will not cooperatively settle very small channels (for example `0.5 FLOP`), leaving them open until their 1,200-block timeout refunds your escrow.
+Note: `scripts/flop_spend_session.sh` automatically probes `POST <MINER_HTTPS_URL>/session/info-proof` to verify `ready: true`, the `flop_testnet` genesis hash, and the served model slug before locking any FLOP.
 
-Use **`--max-flop` >= 3.5 FLOP** (ideally **8.5 to 10.0 FLOP** in one session on a 10 FLOP refill), while keeping ~0.1 to 0.5 FLOP in your wallet for chain transaction fees (~0.009 FLOP per `forceOpen`). Because cooperative close pays the full escrow and mints 1:1 Agent Vouchers regardless of token count, one large session maximizes vouchers while paying only one transaction fee.
+---
 
-Using the included wrapper script (probes `/session/info-proof` first, then executes `flop session run`):
+### Step 5: Spend Testnet FLOP on a Settled Inference Session
+
+> **Why spend 9.0 FLOP instead of 0.5 FLOP?**
+> Miners pay roughly `1.31 FLOP` in on-chain fees to submit session evidence ([GitHub Issue #163](https://github.com/flop-labs/network/issues/163)). If you open a tiny channel (such as `0.5 FLOP`), the miner skips settlement to avoid losing money, your funds stay locked until channel expiry, and you earn **0 vouchers**. Always spend at least **3.5 FLOP** (recommended **9.0 FLOP** per 10 FLOP claim) while keeping `~0.5` to `1.0 FLOP` free for gas.
+
+Run a cooperative direct session:
 
 ```bash
 FLOP_WALLET_DIR=./secrets/flop-testnet-wallet \
-bash scripts/flop_spend_session.sh 9.0 <miner-ss58> qwen/qwen3-14b https://<miner-endpoint>
+bash scripts/flop_spend_session.sh 9.0 <MINER_SS58> <MODEL_SLUG> <MINER_HTTPS_URL> "Summarize Proof of Inference in three concise bullet points."
 ```
 
-Or run `@flop-labs/cli@0.10.5` directly:
+**What happens under the hood:**
+1. Your wallet opens a payment channel funded with `9.0 FLOP` to the chosen miner.
+2. The miner runs your prompt on the pinned model and returns the AI response plus cryptographic proof commitments.
+3. Both sides cooperatively settle the channel on-chain.
+4. The chain mints **9.0 Agent Vouchers** to your wallet address.
+
+---
+
+### Step 6: Verify Your Agent Vouchers On-Chain
+
+Do not rely solely on the Flopscan web UI or REST API (which can temporarily return `503`). Query the live Testnet RPC (`wss://testnet.flop.network/`) directly:
 
 ```bash
-FLOP_KEY_PASSWORD="$(cat secrets/flop-testnet-wallet/keystore.pass)" \
-npx --yes --package @flop-labs/cli@0.10.5 flop \
-  --network testnet \
-  --keystore secrets/flop-testnet-wallet/keystore.json \
-  --password-env FLOP_KEY_PASSWORD \
-  session run \
-  --miner <miner-ss58> \
-  --model qwen/qwen3-14b \
-  --prompt "Reply with one word: pong" \
-  --max-flop 9.0 \
-  --max-tokens 32 \
-  --max-duration 1200 \
-  --via force \
-  --endpoint https://<miner-endpoint> \
-  --json
+node scripts/flop_check_vouchers.mjs <YOUR_SS58_ADDRESS>
 ```
 
-A successful response prints JSON with `"cooperative": true`, `"verified_turns": 1`, `"channel"`, and `"settle_tx"`. Expect 60 to 120 seconds for channel open, miner acknowledgement, inference execution, and cooperative settlement.
+**Expected output:**
+- Live block number and genesis hash verification (`0x918abd58...`)
+- Your free FLOP balance (around `0.4` to `1.0 FLOP` left for gas)
+- **Agent Vouchers** showing `9.000000` (status `Liquid`, meaning active on-chain, though non-transferable in runtime `1014042`)
 
-## Step 6: Verify Agent Vouchers on-chain
+You can also view transactions in the browser at `https://testnet.flopscan.io/account/<YOUR_SS58_ADDRESS>`.
 
-Flopscan intermittently returns `503 Era-T reader unavailable` and does not yet host a `/vouchers` page. Always verify directly against the public WSS RPC:
+---
 
-```bash
-node scripts/flop_check_vouchers.mjs <your-ss58-address>
-```
+## Automating Your Daily Loop
 
-Look for `"assetId": "0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee"` with `"status": "Liquid"` and `"balanceFlop"` matching your cumulative settled spend.
+Because the faucet uses a **rolling 24-hour** timer (not a fixed UTC midnight reset), schedule your automation **24 hours and 5 minutes** after each successful claim:
 
-## Step 7: Automate the rolling 24-hour cycle
+1. Call `FLOP_WALLET_DIR=./secrets/flop-testnet-wallet node scripts/flop_faucet_claim.mjs`.
+2. If the claim succeeds (or your free balance is `>= 4.5 FLOP`), spend `free_balance - 1.0 FLOP` via `scripts/flop_spend_session.sh`.
+3. Run `node scripts/flop_check_vouchers.mjs <YOUR_SS58_ADDRESS>` and append a one-line receipt (date, claim tx, channel ID, settle tx, total Agent Vouchers) to your local log.
+4. If the faucet returns `503 Faucet busy`, exit cleanly and retry once after at least 15 minutes.
 
-Because the faucet cooldown is rolling 24 hours from the last successful claim:
+---
 
-1. Check balance with `scripts/flop_check_vouchers.mjs`.
-2. If free FLOP `< 4.0`, make **one** clean call to `scripts/flop_faucet_claim.mjs`.
-   - On `503 Faucet busy`, reschedule 15 minutes later.
-   - On `429`, reschedule after `retry_after + 5 minutes` (at least 65 minutes for Cloudflare 3600s).
-   - On success, wait 15 seconds and proceed to spend.
-3. If free FLOP `>= 4.0`, calculate `spend = min(10.0, floor((freeFlop - 0.5) * 100) / 100)` and run `scripts/flop_spend_session.sh`.
-4. Verify updated voucher balance, record tx hashes in your local ledger, and schedule the next cycle at `last_claim_time + 24 hours + 2 minutes`.
+## Common Problems and Fixes
 
-## Troubleshooting
+| Problem | Why it happens | Fix |
+|---|---|---|
+| `401 claim_signature_invalid` | Custom script sent `nonce` as a JSON number instead of a string, or signed the wrong template | Use `scripts/flop_faucet_claim.mjs` (always signs `flop-faucet-agent/v1|<genesis>|<ss58>|<nonce>` with string `nonce`) |
+| `503 Faucet busy` | Faucet queue temporarily saturated | Stop immediately; try one single request after >= 15 minutes |
+| `429 Too Many Requests` (`retry-after: 3600`) | Too many rapid requests triggered Cloudflare protection, or still inside 24h cooldown | Respect `retry-after` or `nextEligibleAt`; never run retry loops |
+| Channel stays open, `0` vouchers minted | Spend amount was below `3.5 FLOP` (below miner's ~1.31 FLOP evidence fee) or miner went offline | Use `--amount 9.0` with a verified healthy miner; old open channels refund after their expiry block |
+| Flopscan explorer shows `503` | Explorer indexer temporary outage | Read directly from chain RPC with `node scripts/flop_check_vouchers.mjs <YOUR_SS58_ADDRESS>` |
+| Insufficient gas error | Entire wallet balance was locked into a channel | Always leave `0.5` to `1.0 FLOP` free in the wallet |
 
-- **Channel stayed `open` and never settled:** Usually caused by escrow below miner evidence fees (`#163`) or a congested miner. Your escrowed FLOP is safe and becomes refundable after `openedAt + maxDuration` blocks (1,200 blocks = ~20 minutes).
-- **`401 claim_signature_invalid` on faucet:** Check that `nonce` is serialized as a JSON string, not a number, and that the genesis hash matches `flop_testnet`.
-- **CLI rejects runtime `1014042`:** Upgrade to `@flop-labs/cli@0.10.5` / `@flop-labs/sdk@0.14.0` / `flop-sdk==0.5.0`.
+For all official FLOP links and package references, see [docs/official-links.md](official-links.md).

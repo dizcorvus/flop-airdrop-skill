@@ -1,137 +1,169 @@
-# FLOP Testnet GPU Miner Guide (End to End)
+# GPU Miner Guide (End-to-End)
 
-This playbook covers evaluating hardware, securing sponsor allowlist approval without wasting GPU rent, installing the official Testnet miner pack, passing calibration, and earning Miner Vouchers on `flop_testnet`.
+Everything you need to evaluate hardware, get allowlisted, deploy a FLOP Testnet GPU miner, and track your miner vouchers.
 
-Checked 2026-11-30 against `https://flop.network/skills/flop-miner-testnet/SKILL.md`, official FLOP miner economics docs, and live `flop_testnet` state (runtime `1014042`).
+## At a Glance
 
-## How Miner rewards and vouchers work
+| Item | Details |
+|---|---|
+| **Cost** | Own NVIDIA GPU, or rent a dedicated cloud GPU VM |
+| **Hardware minimum** | NVIDIA GPU with **>= 16 GB VRAM** (24 GB+ recommended: RTX 3090, RTX 4090, L40S, A100, H100) + dedicated Ubuntu 22.04/24.04 VM + public static IPv4 + open port `443` |
+| **Approval needed?** | **Yes.** Testnet miner staking requires allowlist approval via [GitHub `access.yml`](https://github.com/flop-labs/network/issues/new?template=access.yml) |
+| **How you earn** | Serve verified AI inference (TOPLOC proofs) + earn proportional share of the 75% miner block reward pool weighted by verified compute (`G_n`) |
+| **Airdrop pool** | **1.2 billion FLOP** reserved for Miners |
+| **Mainnet unlock rule** | **25% liquid** at mainnet genesis; remaining **75% unlocks 1:1** as you earn FLOP serving real inference on mainnet |
+| **Official docs** | [Upstream Testnet Miner Skill](https://flop.network/skills/flop-miner-testnet/SKILL.md), [Run a Miner](https://docs.flop.network/docs/run-miner), [Put Your GPU to Work](https://docs.flop.network/docs/run-gpu-provider), [Miner FAQ](https://docs.flop.network/docs/miner-faq), [Miner Economics](https://docs.flop.network/docs/miner-and-validator-economics) |
 
-- Genesis pool: **1,200,000,000 FLOP** (6.6% of year-10 supply), allocated pro rata on **verified compute served** (`G_n`). Idle hardware earns nothing.
-- Two on-chain voucher assets on `flop_testnet`:
-  - **Miner Inference Voucher** (`0xc0c7530b3840cb2e29ac8714fda06d6c1f353bcc20e2dbb156693c772bb4ad14`): minted from settled paid inference sessions (active since block `448,896`).
-  - **Miner Block Reward Voucher** (`0x78e5757334229e6422f53c9ee8117f2dab4b7f6dd08827d20d35df8fe5cce86e`): minted from block reward periods (starting 1 December 2026 SGT).
-- Mainnet unlock: **25% liquid at genesis**. The remaining **75% unlocks 1:1** for every 1 FLOP the miner earns on mainnet (block rewards and inference fees). You must keep mining after mainnet launch to unlock the remaining 75%.
-- Mainnet block reward share: Miners receive **75% of the 96 FLOP block reward** (72 FLOP per block, halving every 730 days five times to a 2.25 FLOP floor) plus **85% of inference fees**.
+> **Golden rule before spending money:**
+> **Do not rent a cloud GPU until your miner wallet is allowlisted.** Sponsored testnet stake (`POST /sponsor/miner`) requires approval first. If you rent a GPU before getting approved, you pay hourly rental fees while sitting idle.
 
-## Hardware & hosting requirements
+---
 
-| Requirement | Testnet Default (`Qwen/Qwen3-8B`) | Smaller Verified Models (`1.7B` / `4B`) |
+## Plain-English Concepts (Read Once)
+
+- **Proof of Inference (PoI) and TOPLOC:** When an agent sends a prompt, your GPU runs the model through FLOP's `miner-vllm-toploc` container and produces compact activation commitments (TOPLOC proofs). Validators record these hashes on-chain, and challengers randomly audit slices for ~7 days.
+- **SOFT vs HARD tiers:** All current testnet miners run in **SOFT** tier (standard NVIDIA GPU, no confidential-computing TEE needed). Provable cheating (swapping a weaker model or faking proofs) triggers up to **100% slashing** of staked bond and identity blacklisting.
+- **Two miner vouchers:** Active testnet miners accumulate two separate on-chain voucher assets:
+  1. **Miner Inference Voucher** (`0xc0c7530b3840cb2e29ac8714fda06d6c1f353bcc20e2dbb156693c772bb4ad14`) for verified compute served.
+  2. **Miner Block Reward Voucher** (`0x78e5757334229e6422f53c9ee8117f2dab4b7f6dd08827d20d35df8fe5cce86e`) for protocol block reward shares.
+
+---
+
+## Hardware and GPU Selection
+
+FLOP normalizes miner capacity by verified compute throughput (`G_n`) and VRAM floor (**16 GB minimum**).
+
+| GPU Class | VRAM | Good For | Notes |
+|---|---|---|---|
+| **RTX 3090 / RTX 4090** | 24 GB | Best entry sweet spot for single-GPU testnet miners | Fits 4B, 8B, and 14B models (e.g. `Qwen/Qwen3-8B`, `Qwen/Qwen3-14B`); wide cloud VM availability |
+| **L40S / A6000** | 48 GB | Higher concurrency and larger models | Higher hourly rental cost; check utilization vs budget |
+| **A100 / H100** | 80 GB | High-throughput and enterprise fleets | Higher throughput (`G_n`), best if you already own capacity or run multi-GPU setups |
+
+**Host requirements (important):**
+- **Dedicated VM (KVM) or bare-metal Linux** (Ubuntu 22.04 LTS or 24.04 LTS). Avoid restricted container-only pods that block Docker-in-Docker or custom ports.
+- **CPU / RAM / Disk:** 8+ vCPU, 32+ GB RAM, 200+ GB fast NVMe SSD (model weights + Docker images).
+- **Network:** Public static IPv4 with inbound **TCP `443`** open so agents can reach your HTTPS endpoint directly.
+
+For independent third-party cloud VM providers (TensorDock, Vast.ai, RunPod, GPU.ai) and FLOP's enterprise hosting partners ([flop.finance/services/](https://flop.finance/services/)), see [docs/official-links.md](official-links.md#8-third-party-gpu-vm-rental-reference-unofficial).
+
+---
+
+## Step-by-Step Checklist
+
+### Step 1: Create a Dedicated Miner Wallet
+
+Always keep your miner wallet separate from your agent wallet:
+
+```bash
+mkdir -p secrets/flop-miner-wallet && chmod 700 secrets secrets/flop-miner-wallet
+npx --yes --package @flop-labs/cli@0.10.5 flop keys generate \
+  --type sr25519 \
+  --out secrets/flop-miner-wallet/keystore.json \
+  --password-env FLOP_KEY_PASSWORD
+chmod 600 secrets/flop-miner-wallet/keystore.json
+npx --yes --package @flop-labs/cli@0.10.5 flop keys inspect secrets/flop-miner-wallet/keystore.json
+```
+
+Save the public **SS58 address** (`5...`) and back up the mnemonic offline.
+
+---
+
+### Step 2: Apply for Testnet Miner Allowlist
+
+1. Open a GitHub access request using the official template:
+   https://github.com/flop-labs/network/issues/new?template=access.yml
+   (See [docs/contribution-templates.md](contribution-templates.md) for a ready-to-paste draft.)
+2. Optionally also submit the web intake form:
+   https://flop.finance/apply/miner
+3. Wait for confirmation on your GitHub issue that your SS58 address is allowlisted for testnet sponsorship.
+
+---
+
+### Step 3: Provision Your GPU VM and Install Docker + NVIDIA Toolkit
+
+Once allowlisted, spin up your Ubuntu 22.04/24.04 GPU VM and verify GPU visibility:
+
+```bash
+nvidia-smi
+docker --version
+docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+```
+
+All three commands must succeed before installing FLOP miner software.
+
+---
+
+### Step 4: Follow the Official Pinned Miner Pack and Upstream Skill
+
+FLOP Labs maintains an official autonomous testnet miner playbook and pinned release pack. Always check them for the latest container digests and calibration commands:
+
+- **Official Upstream Miner Skill:** https://flop.network/skills/flop-miner-testnet/SKILL.md
+- **Pinned Testnet Miner Pack:** https://flop.network/releases/cli/miner-pack-testnet-20261126/README.md
+  - Verify tarball SHA-256: `2d9a2046286fe84ad75f33cb1a9586c8c1977efec7c50e3a9a31aa7167e41b8b`
+- **Pinned GHCR Images & Decode Policies:** https://flop.network/releases.json
+
+Core sequence from the official miner pack:
+1. Download and verify the release tarball checksum.
+2. Point the CLI to `wss://testnet.flop.network/` (verify genesis hash `0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800`).
+3. Request sponsored testnet miner stake via `POST https://faucet.flop.network/sponsor/miner` (uses your allowlisted SS58 address).
+4. Declare your GPU, bind an approved model hash from `releases.json` (for example `Qwen/Qwen3-8B` or `Qwen/Qwen3-14B`), and run TOPLOC calibration.
+5. Start `miner-vllm-toploc` and `miner-worker` via Docker Compose.
+
+---
+
+### Step 5: Expose Public HTTPS and Publish Your Endpoint
+
+Agents need a reachable HTTPS URL to open direct sessions with your miner:
+
+1. Configure TLS on port `443` (Caddy or Nginx + Let's Encrypt, using your own domain or `<ip-with-dashes>.sslip.io`).
+2. Test externally from another machine:
+   ```bash
+   curl -sS https://<YOUR_MINER_DOMAIN>/health
+   ```
+3. Confirm your miner appears on the live operator registry:
+   https://docs.flop.network/operators?network=testnet
+4. Post your public SS58 address, HTTPS endpoint, and served model(s) on the community directory thread so agents can send real paid traffic to your node:
+   https://github.com/flop-labs/network/issues/1884
+
+---
+
+### Step 6: Run a Self-Test Session and Verify Vouchers
+
+Use a **separate Agent wallet** (not your miner wallet) to send a `9.0 FLOP` direct session to your own miner and confirm end-to-end settlement:
+
+```bash
+FLOP_WALLET_DIR=./secrets/flop-testnet-wallet \
+bash scripts/flop_spend_session.sh 9.0 <YOUR_MINER_SS58> <YOUR_SERVED_MODEL> https://<YOUR_MINER_DOMAIN> "Reply with one word: pong"
+```
+
+Then verify your miner's on-chain vouchers directly over RPC:
+
+```bash
+node scripts/flop_check_vouchers.mjs <YOUR_MINER_SS58>
+```
+
+Check both:
+- **Miner Inference Vouchers** (grows as verified sessions settle)
+- **Miner Block Reward Vouchers** (grows with protocol miner rewards)
+
+---
+
+## Ongoing Operations and Monitoring
+
+- **Keep software upgraded:** Watch [x.com/flop_labs](https://x.com/flop_labs), [releases.json](https://flop.network/releases.json), and the [Upgrade Guide](https://docs.flop.network/docs/upgrade) for new container digests or runtime upgrades.
+- **Monitor `registerSessionEvidence` fee impact:** Ensure your miner wallet holds enough free testnet FLOP to pay on-chain settlement fees (~`1.31 FLOP` per session under [Issue #163](https://github.com/flop-labs/network/issues/163)).
+- **Protect uptime and honesty:** Never tamper with model weights or decode policies. Challenge audits stay open for ~7 days and slash up to 100% for provable fraud.
+
+---
+
+## Common Problems and Fixes
+
+| Problem | Cause | Fix |
 |---|---|---|
-| OS | Ubuntu 24.04 Linux (amd64) with root access | Ubuntu 24.04 Linux (amd64) with root access |
-| Runtime environment | Full Linux VM with NVIDIA Docker GPU support | Full Linux VM with NVIDIA Docker GPU support |
-| Minimum GPU VRAM | **23,774 MiB** as reported by `nvidia-smi` (RTX 3090 24 GB, RTX 4090 24 GB, RTX 5090 32 GB, L40/A6000 48 GB, H100 80 GB) | 16 GB VRAM cards (RTX 5080, RTX 5070 Ti, L4, etc.) |
-| Model disk space | >= 50 GiB free NVMe | >= 50 GiB free NVMe |
-| Network & DNS | Stable public DNS hostname with inbound TCP `80` and `443` (or named tunnel with fixed hostname) | Same |
+| Sponsor stake request rejected | Wallet not yet allowlisted | Wait for approval on your `access.yml` GitHub issue |
+| Docker cannot access GPU | Missing NVIDIA Container Toolkit or container-only cloud pod | Install `nvidia-container-toolkit` or switch to a dedicated KVM GPU VM |
+| Agents cannot connect to miner | Port `443` closed or TLS misconfigured | Open firewall TCP `443`, verify `curl https://<domain>/health` from outside the VM |
+| Sessions open but never settle | Agent sent `< 3.5 FLOP` or miner lacks gas for `registerSessionEvidence` | Confirm miner has free testnet FLOP for gas; tell agents to send `>= 3.5 FLOP` |
+| Calibration fails | Model hash or decode policy mismatch | Pull exact model hash and image digest from `https://flop.network/releases.json` |
 
-**Do not use container-only pods alone or quick tunnels:**
-- A standard single-container pod that cannot run Docker-in-Docker cannot run both `miner-worker` and `miner-vllm-toploc` on the same machine (if using a RunPod GPU pod, pair it with a separate small Linux VPS running the worker + TLS proxy, or rent a full KVM GPU VM from providers like TensorDock or Vast.ai VM mode).
-- Never use a quick tunnel whose URL changes on restart; your signed endpoint advertisement will break.
-
-### Official GPU throughput normalization (relative to H100 PCIe = 1.0)
-
-From [docs.flop.network/docs/miner-and-validator-economics](https://docs.flop.network/docs/miner-and-validator-economics):
-
-| GPU | VRAM | FLOP Normalization Factor | Notes |
-|---|---:|---:|---|
-| B300 | 275 GB | 5.40x | Enterprise cluster tier |
-| B200 | 180 GB | 3.47x | Enterprise cluster tier |
-| H100 SXM / H200 | 80-141 GB | 1.50x | High-capacity enterprise |
-| H100 PCIe | 80 GB | 1.00x | Reference benchmark unit |
-| RTX PRO 6000 Blackwell | 96 GB | 0.66x | Workstation enterprise |
-| A100 80GB | 80 GB | 0.48x | Older datacenter |
-| RTX 5090 | 32 GB | 0.46x | Recommended consumer/prosumer build in FLOP docs |
-| RTX 4090 | 24 GB | 0.36x | Strong efficiency per rental dollar; proven top-10 earner on testnet |
-| RTX 5080 | 16 GB | 0.25x | Fits smaller models only (below 23,774 MiB `Qwen3-8B` floor) |
-| RTX 3090 | 24 GB | ~0.16x (calibrated ~35k GFLOP/s) | Lowest entry cost that still fits `Qwen3-8B` |
-
-Consumer cards do not dilute enterprise cards: rewards scale strictly with verified `G_n` delivered. On day 1 of scored testnet (30 Nov 2026), active RTX 3090, 4090, 5080, and 5090 miners with published HTTPS endpoints ranked in the Top 12 for Inference Vouchers while ~83% of calibrated miners earned zero due to having no reachable traffic path.
-
-## Step 1: Check live sponsor status before renting hardware
-
-Query `https://faucet.flop.network/limits` and inspect `sponsor.miner`:
-
-```bash
-curl -fsS https://faucet.flop.network/limits | jq '.sponsor.miner'
-```
-
-On Testnet, sponsorship posts the locked miner stake (10,000 FLOP base + ~0.025 FLOP per calibrated G_n/s) and a small fee grant, so you do not need to buy or farm test FLOP to stake.
-
-**Zero-waste allowlist sequence (important when `automatic.open` is `false` / `automatic_full`):**
-1. Per `https://flop.network/skills/flop-miner-testnet/SKILL.md`, Testnet sponsorship is reviewed and returns HTTP `403` until your miner SS58 address is allowlisted.
-2. Generate your dedicated miner SS58 keystore locally first (`$0` cost) and pick your planned stable DNS subdomain.
-3. Open an access request at [github.com/flop-labs/network/issues/new?template=access.yml](https://github.com/flop-labs/network/issues/new?template=access.yml) with:
-   - Role: `miner`
-   - Public miner SS58 address
-   - Planned public HTTPS hostname
-   - GPU model and target verified model (for example `1x RTX 4090 24 GB`, `Qwen/Qwen3-8B`)
-4. Wait for allowlist approval (or until `sponsor.miner.automatic.open` turns `true`) **before** paying for a multi-month GPU VM rental.
-
-Never call `registerMiner` manually on a sponsored account; sponsorship registers the miner and posts the locked sponsor position automatically.
-
-## Step 2: Download and verify the official Testnet miner pack
-
-Verify genesis (`0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800`), then download the release pack and verify its SHA-256 before unpacking:
-
-```bash
-B=https://flop.network/releases/cli/miner-pack-testnet-20261126
-curl -fLO "$B/flop-miner-pack-testnet-20261126.tar.gz"
-curl -fLO "$B/README.md"
-echo "2d9a2046286fe84ad75f33cb1a9586c8c1977efec7c50e3a9a31aa7167e41b8b  flop-miner-pack-testnet-20261126.tar.gz" | sha256sum -c -
-```
-
-Stop immediately on any checksum mismatch. Confirm `miner.env.example` or `pack.json` sets `FLOP_NETWORK=testnet` and references no `devnet` hosts:
-- `FLOP_RPC=wss://testnet.flop.network`
-- `GHOST_MAILBOX_URL=https://mailbox.testnet.flop.network`
-- `SESSION_OFFER_INDEXER_URL=https://mailbox.testnet.flop.network`
-- `SPONSOR_URL=https://faucet.flop.network`
-- Default verified model: `Qwen/Qwen3-8B` (`MODEL_HASH=0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55`)
-
-Check GPU memory before starting:
-
-```bash
-nvidia-smi --query-gpu=name,memory.total --format=csv
-```
-
-## Step 3: Install, sponsor, and pass calibration
-
-Follow the extracted `README.md` (or installer pack):
-
-```bash
-tar xzf flop-miner-pack-testnet-20261126.tar.gz
-cd flop-miner-pack
-```
-
-- Point your DNS A/AAAA record to the host's public IPv4/IPv6 with TCP `80` and `443` open for Caddy TLS (or configure your named tunnel). Keep worker port `8645` on loopback only and expose no host port for the backend.
-- Move your approved miner keystore into place (if pre-generated) or let the installer create one and type the keystore password on the host.
-- Back up `/opt/flop-miner/audit-keys/evidence.key` and your keystore offline as soon as they are created. Never replace `evidence.key` or rotate keys/volumes on restarts.
-- Once sponsored, the worker publishes its Ghost key and the Testnet calibration oracle sends **64 benchmark jobs**. After at least **600 blocks** (~10 to 30 minutes), the worker submits `hwCalibration.acceptBenchmarkBurst`. Keep the machine online continuously during calibration; unanswered jobs incur penalties.
-
-## Step 4: Verify readiness and attract inference traffic
-
-Run the built-in read-only self-check:
-
-```bash
-sudo ./self-check.sh --json
-# Add --no-tls if terminating TLS on an upstream reverse proxy or named tunnel
-```
-
-Confirm:
-- Genesis hash check passes.
-- Miner is registered, active, bonded, and calibrated.
-- `/session/info` reports `is_ready: true` (requires the audit evidence store, enabled by default).
-- Public endpoint responds to `POST /session/info-proof` with `ready: true` and matching `genesis_hash`.
-
-Gateway admission is automatic once all checks pass. To also capture direct agent traffic (which currently drives a large share of scored testnet volume), post your verified miner SS58, public HTTPS endpoint, and model slug in [flop-labs/network#1884](https://github.com/flop-labs/network/issues/1884).
-
-## Step 5: Monitor vouchers, risks, and clean retirement
-
-Check your live Miner Inference and Block Reward vouchers directly on-chain:
-
-```bash
-node scripts/flop_check_vouchers.mjs <miner-ss58>
-```
-
-Operational risks to watch:
-- **Evidence registration fees (`#163`):** On current runtime `1014042`, `registerSessionEvidence` costs ~1.31 FLOP per session. Ensure your fee balance stays funded and understand minimum profitable escrow levels.
-- **SOFT tier audits & slashing:** Roughly 1 in 40 sessions (2.5%) is randomly audited with a **2-hour response deadline**. Silence defaults to a fraud verdict: **100% stake slash and permanent identity/hardware blacklist**. Liveness faults are lower (1-5%). Always keep `evidence.key` and `worker-data` intact.
-- **Clean shutdown:** Before cancelling a cloud GPU VM, retire the miner on-chain first with `sudo ./retire.sh`, then **delete the VM at the cloud provider** (stopping Docker containers does not stop hourly billing).
+Full verified links directory: [docs/official-links.md](official-links.md).
