@@ -5,9 +5,20 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 
-# Local credentials, private keys, and personal audit logs (Never commit these!)
+# Node modules
+node_modules/
+
+# Local credentials, wallets, keystores, and personal audit logs (never commit)
+secrets/
 *.pem
 *.key
+keystore.json
+keystore.pass
+mnemonic.txt
+account.json
+*.faucet-claim.json
+.validator-join.json
+.join-status.json
 .env
 .env.*
 !*.env.example
@@ -22,7 +33,7 @@ assets/
 *.docx
 *receipt*.json
 
-# OS and Editor files
+# OS and editor files
 .DS_Store
 Thumbs.db
 .idea/

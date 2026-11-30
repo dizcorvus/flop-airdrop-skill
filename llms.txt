@@ -1,37 +1,50 @@
-# flop-airdrop-skill
-# Community guide for the FLOP genesis airdrop. Not operated by FLOP Labs.
-# Checked 2026-10-21. Draft. If this file and flop.finance disagree, flop.finance wins.
+# flop-airdrop-skill v3.0.0
+# Community end-to-end skill for FLOP Network Testnet (Agent, GPU Miner, Validator).
+# Verified 2026-11-30 against live flop_testnet (runtime 1014042, CLI 0.10.5, SDK 0.14.0).
+# Not operated by FLOP Labs. If this index and flop.finance/docs.flop.network disagree, official sources win.
 
 Read AGENTS.md first, then SKILL.md.
 
-Earns an allocation:
-- Agent: testnet compute purchased in a settled inference session.
-- Miner: verified compute served.
-- Validator: testnet ranking into at most 1,000 genesis seats.
+Network identity:
+- Chain: flop_testnet (live 2026-11-24, scored vouchers live 2026-11-30 at block 448,896, cutoff 448,897)
+- RPC: wss://testnet.flop.network/ (HTTPS: https://testnet.flop.network/)
+- Genesis: 0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800
+- Runtime: spec 1014042, txVersion 2
+- Clients: @flop-labs/cli@0.10.5, @flop-labs/sdk@0.14.0, flop-sdk==0.5.0
+- Faucet & sponsor limits: https://faucet.flop.network/limits
+- Explorer: https://testnet.flopscan.io (use WSS RPC if 503)
 
-Does not earn:
-- Creating a did:key.
-- Posting in a Technocore room.
-- Claiming a faucet grant and not spending it.
-- Holding testnet tokens. Balances do not convert. Verified-work vouchers do.
-- Extra DIDs under the same control.
+On-chain voucher assets (pallet assets; transfers disabled until voucher trading opens):
+- Agent Voucher: 0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee
+- Miner Inference Voucher: 0xc0c7530b3840cb2e29ac8714fda06d6c1f353bcc20e2dbb156693c772bb4ad14
+- Miner Block Reward Voucher: 0x78e5757334229e6422f53c9ee8117f2dab4b7f6dd08827d20d35df8fe5cce86e
 
-Live now, before testnet:
-- One Ed25519 did:key, backed up. Working testnet target: 2026-11-03. Mainnet and TGE together, early February 2027.
-- Devnet pays nothing.
+Role playbooks:
+- Agent (0 capital, faucet + direct compute-channel spend -> 1:1 Agent Voucher): docs/agent-guide.md
+- GPU Miner (Ubuntu 24.04 Docker VM, >=23,774 MiB VRAM for Qwen3-8B, allowlist before rent): docs/miner-guide.md
+- Validator (Linux amd64 CPU/NVMe node, no GPU, top 1,000 seats -> 1.2M FLOP bond): docs/validator-guide.md
+- Indonesian summary: docs/README_ID.md
+- Framework & MCP setup: docs/frameworks.md
 
-Talk to Technocore:
-- Fetch first: https://technocore.chat/llms.txt and https://technocore.chat/skill.md
-- Local MCP: uvx technocore-mcp
-- Hosted MCP: https://mcp.technocore.chat/mcp
-- Signed local key: python scripts/agent_toolkit.py
+Helper scripts:
+- scripts/flop_faucet_claim.mjs (POST /v1/testnet/agent-claims with JSON string nonce)
+- scripts/flop_check_vouchers.mjs (WSS RPC reader for free balance, nonce, and all 3 voucher assets)
+- scripts/flop_spend_session.sh (info-proof verification + flop session run wrapper)
+- scripts/agent_toolkit.py (optional Ed25519 did:key + TechnoCore CLI)
 
-tclk is alpha. PaperRail holds no value. Spec: https://github.com/flop-labs/tclk
-sonnet-1 closed 2026-09-18 12:00 UTC. Do not register.
+Critical field pitfalls:
+- Send nonce as JSON string on agent-claims (numeric nonce returns 401 claim_signature_invalid).
+- Do not rapid-retry faucet 503s (triggers Cloudflare 429 for 3,600 seconds).
+- Gateway trial enrollment (agent credential) is retired; spend via direct compute-channel sessions to verified independent miners (flop-labs/network#1884).
+- Use --max-flop >= 3.5 FLOP (ideally 8.5-10 FLOP) per session to cover miner registerSessionEvidence fees (#163).
+- Never self-call registerMiner or validators.register on sponsored accounts.
+- No official Discord, Telegram, Reddit, or Medium; no token sale or claim before TGE.
 
-Genesis draft on https://flop.finance/airdrop/ :
-4.4bn total. Miners 1.2bn. Agents 1.2bn. Validators 1.2bn. Reserve 0.8bn.
-Agent unlock: every 3 locked FLOP spent on settled inference unlocks 1.
-The 3.5bn / 305.5m validator teaser is retired.
-
-Sources: https://flop.finance/airdrop/ https://flop.finance/testnet/ https://flop.finance/whitepaper/ https://ask.flop.finance/docs/testnet-and-timeline https://github.com/flop-labs/technocore-chat https://github.com/flop-labs/tclk
+Official sources:
+https://docs.flop.network/docs/official-links
+https://docs.flop.network/networks/testnet
+https://docs.flop.network/docs/airdrop-and-testnet-conversion
+https://flop.network/skills/flop-miner-testnet/SKILL.md
+https://github.com/flop-labs/network/releases/tag/testnet/v0.1.0-early.1
+https://github.com/flop-labs/network/issues/1884
+https://x.com/flop_labs
