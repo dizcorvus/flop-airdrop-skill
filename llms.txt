@@ -1,45 +1,49 @@
 # FLOP Network Testnet Skill (llms.txt)
 
 > End-to-end documentation and executable agent skill for participating in the live FLOP Network Testnet (`flop_testnet`) as an Agent, GPU Miner, or Validator.
-> Language: English. Verified against live `flop_testnet` (runtime `1014042`, voucher cutoff block `448,897`) on 2026-11-30.
+> Language: English. Verified against live `flop_testnet` (runtime `1014047`, voucher cutoff block `448,897`, `@flop-labs/cli@0.11.0`, `@flop-labs/sdk@0.15.0`, `flop-sdk 0.6.0`) on 2026-12-04.
 
 ## Core Entrypoints
 
 - [README.md](README.md): Plain-English overview, visual flowchart for all three roles, quick start, and common pitfalls.
-- [SKILL.md](SKILL.md): Self-contained execution playbook for AI agents with exact commands and expected outputs.
-- [AGENTS.md](AGENTS.md): Non-negotiable safety rules, live chain parameters, voucher asset IDs, and field-tested guardrails.
+- [SKILL.md](SKILL.md): Interactive onboarding and execution playbook for AI agents with exact commands and expected outputs.
+- [AGENTS.md](AGENTS.md): Non-negotiable safety rules, live chain parameters (`1014047`), voucher asset IDs, and field-tested guardrails.
 
 ## Guides and References
 
-- [docs/official-links.md](docs/official-links.md): Complete directory of verified official FLOP URLs, live Testnet endpoints, bootnodes, SHA-256 release digests, npm/PyPI packages, GitHub issue templates, and anti-scam rules.
-- [docs/agent-guide.md](docs/agent-guide.md): Step-by-step Agent guide (sr25519 wallet, rolling 24h faucet claims, >=3.5 FLOP settled sessions, direct RPC voucher checks, daily automation).
-- [docs/miner-guide.md](docs/miner-guide.md): Step-by-step GPU Miner guide (allowlist via access.yml, GPU hardware sizing, dedicated VM setup, miner pack installation, TOPLOC calibration, voucher tracking).
-- [docs/validator-guide.md](docs/validator-guide.md): Step-by-step Validator guide (8+ vCPU / 32GB RAM / 1TB NVMe host, operator-application.yml, testnet/v0.1.0-early.1 bundle, syncing, session keys).
-- [docs/frameworks.md](docs/frameworks.md): Setup instructions for OpenBot, Claude Code, Codex, Cursor, Windsurf, OpenClaw, and Ask FLOP MCP.
-- [docs/contribution-templates.md](docs/contribution-templates.md): Copy-paste GitHub issue templates for Miner allowlist requests and Validator operator applications.
+- [docs/official-links.md](docs/official-links.md): Complete directory of verified official FLOP URLs (all 41 official doc pages), live Testnet endpoints, bootnodes, SHA-256 release digests, container image pins (`v0.1.603`), npm/PyPI packages, GitHub issue templates, and anti-scam rules.
+- [docs/agent-guide.md](docs/agent-guide.md): Step-by-step Agent guide (`sr25519` wallet, starter 1 FLOP vs. rolling 24h 10 FLOP refill pools, signed offers `--via offer` and force-open `--via force`, runtime `1014047` evidence fee behavior, fast HTTP RPC voucher checks, automation).
+- [docs/miner-guide.md](docs/miner-guide.md): Step-by-step GPU Miner guide (`/limits` + `access.yml` allowlist, 23,774 MiB / 24 GB+ VRAM sizing for default `Qwen/Qwen3-8B`, `miner-pack-testnet-20261128`, calibration, audit evidence key, `self-check.sh`, `retire.sh`, voucher tracking).
+- [docs/validator-guide.md](docs/validator-guide.md): Step-by-step Validator guide (8 physical cores >= 3.4 GHz / 32-64 GB ECC / 4 TB NVMe / TCP 30333 + DA 7001, `operator-application.yml`, keyless archive observer host check, Round 1 1-seat/team limits, FLOP-confirmed providers, bundle install, session keys).
+- [docs/frameworks.md](docs/frameworks.md): Setup instructions for OpenBot, Claude Code, Codex, Cursor, Windsurf, OpenClaw, payment mode flags, and Ask FLOP MCP.
+- [docs/contribution-templates.md](docs/contribution-templates.md): Copy-paste GitHub issue templates for Miner allowlist requests, Validator operator applications, keyless host check receipts, and Issue #1884 miner listings.
 - [docs/sonnet-contest-guide.md](docs/sonnet-contest-guide.md): Historical archive for the closed September 2026 TechnoCore sonnet contest (does not earn testnet airdrop).
 
 ## Scripts
 
 - [scripts/flop_find_miners.mjs](scripts/flop_find_miners.mjs): Auto-discovers live, ready public miner HTTPS endpoints from GitHub Issue #1884 via `POST /session/info-proof`, verifies `flop_testnet` genesis, and derives each miner's SS58 address and model slug.
-- [scripts/flop_faucet_claim.mjs](scripts/flop_faucet_claim.mjs): Signs and submits a single-shot Testnet Agent Faucet claim (string `nonce`, 429/503 safe).
-- [scripts/flop_spend_session.sh](scripts/flop_spend_session.sh): Runs a cooperative direct inference session (`>= 3.5 FLOP`, default `9.0 FLOP`) and settles on-chain to mint Agent Vouchers.
-- [scripts/flop_check_vouchers.mjs](scripts/flop_check_vouchers.mjs): Queries `wss://testnet.flop.network/` directly for free FLOP balance and all three voucher balances.
+- [scripts/flop_faucet_claim.mjs](scripts/flop_faucet_claim.mjs): Signs and submits a single-shot Testnet Agent Faucet claim (string `nonce`, automatic `pending-nonce.txt` reuse on `503`, 429 safe).
+- [scripts/flop_spend_session.sh](scripts/flop_spend_session.sh): Runs a cooperative direct inference session using `@flop-labs/cli@0.11.0` (`FLOP_VIA=force` or `FLOP_VIA=offer`) and settles on-chain to mint Agent Vouchers.
+- [scripts/flop_check_vouchers.mjs](scripts/flop_check_vouchers.mjs): Queries `https://testnet.flop.network/` directly via fast HTTP JSON-RPC storage keys (with optional `--wss` mode) for free FLOP balance, nonce, `specVersion`, and all three voucher balances.
 
 ## Key Official FLOP URLs
 
 - Main website: https://flop.finance
 - Airdrop rules: https://flop.finance/airdrop/
 - Official docs: https://docs.flop.network
-- Official docs index: https://docs.flop.network/llms.txt
+- Official docs index (41 pages): https://docs.flop.network/llms.txt
 - Official links & anti-scam verification: https://docs.flop.network/docs/official-links
 - Ask FLOP AI & MCP: https://ask.flop.finance | https://ask.flop.finance/mcp
-- Live Testnet RPC: wss://testnet.flop.network/
+- Live Testnet RPC: https://testnet.flop.network/ | wss://testnet.flop.network/
 - Testnet Explorer: https://testnet.flopscan.io/
 - Testnet Gateway: https://gateway.testnet.flop.network
 - Testnet Faucet: https://faucet.flop.network
+- Testnet Mailbox / Offer Indexer: https://mailbox.testnet.flop.network
 - Testnet Operators Registry: https://docs.flop.network/operators?network=testnet
 - Upstream Testnet Miner Skill: https://flop.network/skills/flop-miner-testnet/SKILL.md
+- Pinned Miner Release Pack: https://flop.network/releases/cli/miner-pack-testnet-20261128/README.md
+- Pinned Container Image Manifest: https://flop.network/releases.json
+- Validator Prep & Seat Limits: https://docs.flop.network/testnet-validator-prep/ | https://docs.flop.network/docs/testnet-validator-seats
 - Validator Early Release: https://github.com/flop-labs/network/releases/tag/testnet/v0.1.0-early.1
 - GitHub Network Repo: https://github.com/flop-labs/network
 - Official Announcements (X): https://x.com/flop_labs
