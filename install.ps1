@@ -1,4 +1,4 @@
-# FLOP Airdrop Skill (v3.0.0) - Windows PowerShell 1-Liner Installer
+# FLOP Airdrop Skill (v3.2.0) - Windows PowerShell 1-Liner Installer
 # Usage: irm https://raw.githubusercontent.com/dizcorvus/flop-airdrop-skill/main/install.ps1 | iex
 
 $ErrorActionPreference = "Stop"
@@ -14,7 +14,7 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
     $NodeVer = & node --version 2>&1
     Write-Host "[+] Found Node: $NodeVer" -ForegroundColor Green
 } else {
-    Write-Host "[!] Node.js 22+ not found. Install Node.js 22+ to run @flop-labs/cli@0.10.5 and Agent scripts." -ForegroundColor Yellow
+    Write-Host "[!] Node.js 22+ not found. Install Node.js 22+ to run @flop-labs/cli@0.11.0 and Agent scripts." -ForegroundColor Yellow
 }
 
 # 2. Check Python (optional)

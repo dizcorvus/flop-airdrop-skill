@@ -94,7 +94,7 @@ async function fetchCandidateUrls() {
   try {
     const res = await fetch(ISSUE_API, {
       headers: {
-        'User-Agent': 'flop-airdrop-skill/3.1',
+        'User-Agent': 'flop-airdrop-skill/3.2',
         Accept: 'application/vnd.github+json',
       },
       signal: AbortSignal.timeout(12000),
@@ -176,7 +176,7 @@ async function runPool(items, concurrency, worker) {
   if (utilCrypto?.cryptoWaitReady) await utilCrypto.cryptoWaitReady();
   if (!utilCrypto) {
     console.error(
-      'Cannot locate @polkadot/util-crypto. Run `npx --yes --package @flop-labs/cli@0.10.5 flop --version` once first.'
+      'Cannot locate @polkadot/util-crypto. Run `npx --yes --package @flop-labs/cli@0.11.0 flop --version` once first.'
     );
     process.exit(1);
   }

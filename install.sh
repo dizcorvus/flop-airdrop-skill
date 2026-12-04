@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FLOP Airdrop Skill (v3.0.0) - Linux/macOS 1-Liner Installer
+# FLOP Airdrop Skill (v3.2.0) - Linux/macOS 1-Liner Installer
 # Usage: curl -fsSL https://raw.githubusercontent.com/dizcorvus/flop-airdrop-skill/main/install.sh | bash
 
 set -euo pipefail
@@ -9,12 +9,12 @@ echo "    FLOP Testnet Participation Skill - Installer      "
 echo "======================================================"
 echo ""
 
-# 1. Check Node.js (required for @flop-labs/cli@0.10.5 and testnet helper scripts)
+# 1. Check Node.js (required for @flop-labs/cli@0.11.0 and testnet helper scripts)
 echo "[1/4] Checking Node.js environment..."
 if command -v node &>/dev/null; then
     echo "[+] Found Node: $(node --version)"
 else
-    echo "[!] Node.js 22+ not found. Install Node.js 22+ to run @flop-labs/cli@0.10.5 and Agent spend scripts."
+    echo "[!] Node.js 22+ not found. Install Node.js 22+ to run @flop-labs/cli@0.11.0 and Agent spend scripts."
 fi
 
 # 2. Check Python (optional, used by legacy TechnoCore DID toolkit and info-proof checks)
